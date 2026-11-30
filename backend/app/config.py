@@ -72,3 +72,8 @@ class Settings(BaseSettings):
 @lru_cache
 def get_settings() -> Settings:
     return Settings()
+
+
+def clear_settings_cache() -> None:
+    """Call this in tests to reset the cached Settings singleton."""
+    get_settings.cache_clear()

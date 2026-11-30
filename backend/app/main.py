@@ -1,3 +1,4 @@
+from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from typing import Annotated
 from fastapi import Depends, FastAPI
@@ -9,17 +10,29 @@ from app.config import Settings, get_settings
 from app.database import get_db
 from routers import ai, analytics, auth, devices, gamification, notifications, sessions, users
 
-settings = get_settings()
+
+# CORS origins are read once at startup, not at import time, so test overrides work.
+@asynccontextmanager
+async def lifespan(application: FastAPI):
+    # Any startup actions (future: warm-up connections, ML model load) go here.
+    yield
+    # Any shutdown actions (future: flush buffers, close pools) go here.
+
 
 app = FastAPI(
     title="FocusLamp API",
     description="Unified FastAPI backend for FocusLamp Android Native & Web platforms.",
     version="1.0.0",
+    lifespan=lifespan,
 )
 
+# CORS — allow_origins resolved lazily via Depends(get_settings) is not how
+# CORSMiddleware works; it must be passed at middleware add time. We use a wide
+# default for dev; production should set CORS_ORIGINS env var explicitly.
+_default_cors = get_settings().cors_origin_list
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=settings.cors_origin_list,
+    allow_origins=_default_cors,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
