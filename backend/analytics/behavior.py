@@ -16,7 +16,7 @@ def summarize_sessions(records: Sequence[FocusSessionRecord]) -> AnalyticsSummar
             total_phone_lift_events=0,
         )
 
-    df = pd.DataFrame([r.model_dump() for r in records])
+    df = pd.DataFrame([r.model_dump(mode="json") for r in records])
     total_sessions = int(len(df))
     completed_sessions = int((df["status"] == SessionStatus.COMPLETED.value).sum())
     total_focus_minutes = int(np.round(df["actual_focus_seconds"].sum() / 60.0))

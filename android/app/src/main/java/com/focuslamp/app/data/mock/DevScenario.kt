@@ -1,0 +1,16 @@
+package com.focuslamp.app.data.mock
+
+enum class DevScenario {
+    FRESH_ACCOUNT,
+    ACTIVE_STUDENT,
+    INCONSISTENT_STUDENT,
+    ACHIEVEMENT_PROGRESS,
+    CONNECTED_DEVICE,
+    DISCONNECTED_DEVICE,
+    CONNECTION_DROP,
+    AI_AVAILABLE,
+    AI_UNAVAILABLE,
+    EMPTY_STATE,
+    LOADING_STATE,
+    ERROR_STATE,
+}
