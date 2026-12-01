@@ -501,6 +501,7 @@ export const FocusMatePage: React.FC = () => {
                   animate={{ opacity: 1 }}
                   exit={{ opacity: 0 }}
                   transition={{ duration: 0.18, ease: 'easeOut' }}
+                  data-back-modal="true"
                   onClick={(e) => {
                     if (e.target === e.currentTarget) setIsHistoryOpen(false);
                   }}
@@ -521,6 +522,7 @@ export const FocusMatePage: React.FC = () => {
                       </span>
                       <button
                         type="button"
+                        data-back-close
                         onClick={() => setIsHistoryOpen(false)}
                         aria-label={copy.common.close}
                         className="fl-btn flex h-8 w-8 items-center justify-center rounded-full text-[var(--fl-muted)] hover:bg-[var(--fl-soft-blue)]"

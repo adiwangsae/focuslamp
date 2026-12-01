@@ -1,8 +1,10 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   AlertTriangle,
   CheckCircle2,
+  Pause,
+  Play,
   Smartphone,
   Wifi,
 } from 'lucide-react';
@@ -36,6 +38,8 @@ export const FocusPage: React.FC = () => {
     activeSession,
     lastCompletedSession,
     startFocusSession,
+    pauseFocusSession,
+    resumeFocusSession,
     endFocusSessionManually,
     saveSessionReflection,
     clearLastCompletedSession,
@@ -51,9 +55,23 @@ export const FocusPage: React.FC = () => {
   const [setupError, setSetupError] = useState('');
   const [reflectionInput, setReflectionInput] = useState('');
   const [reflectionSaved, setReflectionSaved] = useState(false);
+  const [isEndSessionDialogOpen, setIsEndSessionDialogOpen] = useState(false);
+  const endSessionButtonRef = useRef<HTMLButtonElement>(null);
+  const cancelEndSessionButtonRef = useRef<HTMLButtonElement>(null);
 
   const hasActiveSession = Boolean(activeSession);
   const completedSessionId = lastCompletedSession?.id;
+
+  useEffect(() => {
+    if (!isEndSessionDialogOpen) return;
+
+    cancelEndSessionButtonRef.current?.focus();
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setIsEndSessionDialogOpen(false);
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [isEndSessionDialogOpen]);
 
   useEffect(() => {
     if (hasActiveSession || completedSessionId) {
@@ -130,9 +148,14 @@ export const FocusPage: React.FC = () => {
       },
     };
 
-    const currentBadge = stateLabels[activeSession.state];
-    const isFocusingCalm = activeSession.state === 'FOCUSING';
-
+    const isPausedByUser = Boolean(activeSession.isPausedByUser);
+    const currentBadge = isPausedByUser
+      ? {
+          text: language === 'id' ? 'DIJEDA' : 'PAUSED',
+          toneClass: 'bg-[#FDF4E4] text-[#8F590A] dark:bg-amber-950/45 dark:text-[#F5C26B]',
+          stroke: '#D97706',
+        }
+      : stateLabels[activeSession.state];
     const totalPlannedSeconds = Math.max(1, activeSession.plannedMinutes * 60);
     const progressRatio = Math.max(
       0,
@@ -143,202 +166,146 @@ export const FocusPage: React.FC = () => {
     const ringOffset = ringCircumference * (1 - progressRatio);
 
     return (
-      <StaggerGrid className="mx-auto max-w-3xl space-y-8">
-        {/* Distraction-Minimized Active Session Interface with Calm Liquid Blue Atmosphere */}
-        <StaggerItem>
-          <section className="fl-panel relative overflow-hidden p-6 text-center sm:p-10">
+      <StaggerGrid className="mx-auto flex min-h-full w-full max-w-3xl flex-1 flex-col">
+        <StaggerItem className="flex flex-1 flex-col">
+          <section
+            aria-label={copy.focus.activeSessionTitle}
+            className="fl-panel mx-auto flex h-full w-full max-w-lg flex-1 flex-col justify-between p-5 text-center sm:p-8"
+          >
             <div
-              aria-hidden="true"
-              className="fl-liquid-field pointer-events-none absolute inset-0 opacity-90"
-            />
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute -top-24 left-1/2 h-72 w-96 -translate-x-1/2 rounded-full bg-[radial-gradient(circle,rgba(36,84,255,0.18)_0%,rgba(75,115,92,0.08)_46%,transparent_72%)] blur-xl dark:bg-[radial-gradient(circle,rgba(93,135,255,0.2)_0%,rgba(21,38,31,0.35)_52%,transparent_74%)]"
-            />
-            <div
-              aria-hidden="true"
-              className="fl-grain pointer-events-none absolute inset-0"
-            />
-            <div className="relative">
-              <p className="fl-type-overline text-[var(--fl-muted)]">
-                {activeSession.subjectTag} · {activeSession.plannedMinutes}{' '}
-                {language === 'id' ? 'menit' : 'min block'}
-              </p>
+              className={`mx-auto inline-flex items-center gap-1.5 rounded-full border border-[var(--fl-border)]/70 px-3.5 py-1 fl-type-label font-semibold transition-colors duration-200 ${currentBadge.toneClass}`}
+              role="status"
+            >
+              <span className="fl-lang">{currentBadge.text}</span>
+            </div>
 
-              <div className="mt-3">
-                <span
-                  className={`inline-flex items-center gap-1.5 rounded-full border border-[var(--fl-border)]/70 px-3.5 py-1 fl-type-label font-semibold backdrop-blur-sm transition-colors duration-200 ${currentBadge.toneClass}`}
-                >
-                  <span className="fl-lang">{currentBadge.text}</span>
-                </span>
-              </div>
-
-              {/* Clean Circular SVG Progress Ring with Calm Soft Glow */}
-              <div className="relative mx-auto mt-6 flex h-[244px] w-[244px] items-center justify-center">
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-4 rounded-full bg-[radial-gradient(circle,rgba(36,84,255,0.1)_0%,rgba(75,115,92,0.06)_52%,transparent_74%)] dark:bg-[radial-gradient(circle,rgba(93,135,255,0.16)_0%,transparent_74%)]"
+            <div className="relative mx-auto mt-5 flex h-[min(64vw,244px,34dvh)] w-[min(64vw,244px,34dvh)] items-center justify-center">
+              <svg
+                viewBox="0 0 240 240"
+                className="h-full w-full -rotate-90"
+                aria-hidden="true"
+              >
+                <circle
+                  cx="120"
+                  cy="120"
+                  r={ringRadius}
+                  fill="none"
+                  stroke="var(--fl-soft-blue)"
+                  strokeWidth="10"
                 />
-                <svg
-                  viewBox="0 0 240 240"
-                  className="relative h-full w-full -rotate-90 drop-shadow-[0_6px_18px_rgba(36,84,255,0.1)]"
-                  aria-hidden="true"
-                >
-                  <circle
-                    cx="120"
-                    cy="120"
-                    r={ringRadius}
-                    fill="none"
-                    stroke="var(--fl-soft-blue)"
-                    strokeWidth="10"
-                  />
-                  <circle
-                    cx="120"
-                    cy="120"
-                    r={ringRadius}
-                    fill="none"
-                    stroke={currentBadge.stroke}
-                    strokeWidth="10"
-                    strokeLinecap="round"
-                    strokeDasharray={ringCircumference}
-                    strokeDashoffset={ringOffset}
-                    className="transition-[stroke-dashoffset,stroke] duration-300 ease-out"
-                  />
-                </svg>
+                <circle
+                  cx="120"
+                  cy="120"
+                  r={ringRadius}
+                  fill="none"
+                  stroke={currentBadge.stroke}
+                  strokeWidth="10"
+                  strokeLinecap="round"
+                  strokeDasharray={ringCircumference}
+                  strokeDashoffset={ringOffset}
+                  className="transition-[stroke-dashoffset,stroke] duration-300 ease-out"
+                />
+              </svg>
 
-                <div className="absolute inset-0 flex flex-col items-center justify-center px-4">
-                  <div
-                    data-testid="active-focus-timer"
-                    data-lang-exempt="true"
-                    className="fl-type-timer text-[var(--fl-text)]"
-                  >
-                    {formatMmSs(activeSession.remainingSeconds)}
-                  </div>
-                </div>
-              </div>
-
-              <div className="fl-type-support mt-5 flex flex-wrap items-center justify-center gap-6 text-[var(--fl-muted)] tabular-nums">
-                <span className="fl-lang">
-                  {copy.focus.actualFocusLabel}: {Math.floor(activeSession.actualFocusSeconds / 60)}m{' '}
-                  {activeSession.actualFocusSeconds % 60}s
-                </span>
-                <span className="fl-lang">
-                  {copy.focus.awayTimeLabel}: {Math.floor(activeSession.awaySeconds / 60)}m{' '}
-                  {activeSession.awaySeconds % 60}s
-                </span>
-              </div>
-
-              <AnimatePresence>
-                {activeSession.state === 'PHONE_LIFTED' && (
-                  <motion.div
-                    key="phone-lifted-alert"
-                    role="alert"
-                    initial={{ opacity: 0, y: -4 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -4 }}
-                    transition={{ duration: 0.18, ease: FL_EASE_STANDARD }}
-                    className="fl-type-support mx-auto mt-5 max-w-md rounded-2xl border border-red-200 bg-red-50 p-3.5 text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200"
-                  >
-                    <span className="fl-lang">
-                      {language === 'id'
-                        ? `Ponsel terangkat dari dock. Kembalikan dalam ${activeSession.liftCountdownSeconds} detik atau sesi akan tercatat Interrupted.`
-                        : `Phone lifted from dock. Return it within ${activeSession.liftCountdownSeconds}s or the session will end as Interrupted.`}
-                    </span>
-                  </motion.div>
-                )}
-
-                {activeSession.state === 'CONNECTION_LOST' && (
-                  <motion.div
-                    key="ble-lost-alert"
-                    role="status"
-                    initial={{ opacity: 0, y: -4 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -4 }}
-                    transition={{ duration: 0.18, ease: FL_EASE_STANDARD }}
-                    className="fl-type-support mx-auto mt-5 max-w-md rounded-2xl border border-amber-200 bg-amber-50 p-3.5 text-amber-800 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200"
-                  >
-                    <span className="fl-lang">
-                      {language === 'id'
-                        ? 'Koneksi Bluetooth terputus, namun sesi fokus tidak dihentikan secara otomatis.'
-                        : 'Bluetooth connection lost. Your focus session continues safely without auto-termination.'}
-                    </span>
-                  </motion.div>
-                )}
-              </AnimatePresence>
-
-              {/* Telemetry or Software Mode Summary Row */}
-              {!device.connected ? (
+              <div className="absolute inset-0 flex items-center justify-center px-4">
                 <div
-                  data-testid="active-software-mode-strip"
-                  className="fl-type-support mt-7 grid grid-cols-2 gap-3 border-t border-[var(--fl-border)]/70 pt-6 text-center lg:text-left"
+                  data-testid="active-focus-timer"
+                  data-lang-exempt="true"
+                  aria-label={formatMmSs(activeSession.remainingSeconds)}
+                  className="fl-type-timer text-[var(--fl-text)]"
                 >
-                  <div className="rounded-2xl bg-[var(--fl-surface-subtle)] p-3.5">
-                    <p className="fl-type-label text-[var(--fl-muted)]">
-                      {language === 'id' ? 'Mode Sesi' : 'Session Mode'}
-                    </p>
-                    <p className="mt-1 font-semibold">
-                      {language === 'id' ? 'Timer Perangkat Lunak' : 'Software Study Timer'}
-                    </p>
-                  </div>
-                  <div className="rounded-2xl bg-[var(--fl-surface-subtle)] p-3.5">
-                    <p className="fl-type-label text-[var(--fl-muted)]">
-                      {language === 'id' ? 'Perangkat Keras' : 'Hardware'}
-                    </p>
-                    <p className="mt-1 font-semibold">
-                      {language === 'id' ? 'Belum ada perangkat terhubung' : 'No device connected'}
-                    </p>
-                  </div>
+                  {formatMmSs(activeSession.remainingSeconds)}
                 </div>
-              ) : (
-                <div className="fl-type-support mt-7 grid grid-cols-3 gap-3 border-t border-[var(--fl-border)]/70 pt-6 text-center lg:text-left">
-                  <div className="rounded-2xl bg-[var(--fl-surface-subtle)] p-3.5">
-                    <p className="fl-type-label text-[var(--fl-muted)]">
-                      {copy.device.connectionLabel}
-                    </p>
-                    <p className="mt-1 font-semibold">
-                      {activeSession.state === 'CONNECTION_LOST'
-                        ? copy.common.disconnected
-                        : activeSession.state === 'RECONNECTING'
-                        ? language === 'id'
-                          ? 'Menyambung ulang...'
-                          : 'Reconnecting...'
-                        : copy.common.connected}
-                    </p>
-                  </div>
-                  <div className="rounded-2xl bg-[var(--fl-surface-subtle)] p-3.5">
-                    <p className="fl-type-label text-[var(--fl-muted)]">
-                      {copy.device.dockLabel}
-                    </p>
-                    <p className="mt-1 font-semibold">
-                      {device.phoneDocked ? copy.common.docked : copy.common.notDocked}
-                    </p>
-                  </div>
-                  <div className="rounded-2xl bg-[var(--fl-surface-subtle)] p-3.5">
-                    <p className="fl-type-label text-[var(--fl-muted)]">
-                      {copy.device.presenceLabel}
-                    </p>
-                    <p className="mt-1 font-semibold">
-                      {device.userPresent ? copy.common.present : copy.common.away}
-                    </p>
-                  </div>
-                </div>
-              )}
-
-              <div className="mt-6 flex justify-center">
-                <button
-                  type="button"
-                  onClick={endFocusSessionManually}
-                  className={`fl-glass fl-btn fl-type-btn inline-flex min-h-[44px] items-center justify-center rounded-full px-6 text-[var(--fl-text)] hover:bg-[var(--fl-soft-blue)] transition-opacity duration-200 ${
-                    isFocusingCalm ? 'opacity-85 hover:opacity-100' : ''
-                  }`}
-                >
-                  <span className="fl-lang">{copy.focus.endSession}</span>
-                </button>
               </div>
+            </div>
+
+            <div className="mx-auto mt-6 grid w-full max-w-md grid-cols-1 gap-3 sm:grid-cols-2">
+              <button
+                type="button"
+                onClick={isPausedByUser ? resumeFocusSession : pauseFocusSession}
+                className="fl-btn-primary inline-flex min-h-12 items-center justify-center gap-2"
+              >
+                {isPausedByUser ? (
+                  <Play className="h-4 w-4" strokeWidth={1.8} aria-hidden="true" />
+                ) : (
+                  <Pause className="h-4 w-4" strokeWidth={1.8} aria-hidden="true" />
+                )}
+                <span className="fl-lang">
+                  {isPausedByUser ? copy.focus.resumeSession : copy.focus.pauseSession}
+                </span>
+              </button>
+              <button
+                ref={endSessionButtonRef}
+                type="button"
+                onClick={() => setIsEndSessionDialogOpen(true)}
+                className="fl-btn-secondary inline-flex min-h-12 items-center justify-center"
+              >
+                <span className="fl-lang">{copy.focus.endSession}</span>
+              </button>
             </div>
           </section>
         </StaggerItem>
 
+        <AnimatePresence>
+          {isEndSessionDialogOpen && (
+            <motion.div
+              key="end-focus-session-dialog"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.18, ease: FL_EASE_STANDARD }}
+              className="fixed inset-0 z-[80] flex items-center justify-center bg-[#0B1222]/55 p-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))]"
+              onMouseDown={(event) => {
+                if (event.target === event.currentTarget) {
+                  setIsEndSessionDialogOpen(false);
+                }
+              }}
+            >
+              <motion.div
+                role="alertdialog"
+                aria-modal="true"
+                aria-labelledby="end-focus-session-title"
+                aria-describedby="end-focus-session-description"
+                initial={{ opacity: 0, y: 8, scale: 0.98 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: 6, scale: 0.98 }}
+                transition={{ duration: 0.18, ease: FL_EASE_STANDARD }}
+                className="fl-panel max-h-full w-full max-w-md overflow-y-auto p-5 text-left sm:p-6"
+              >
+                <h2 id="end-focus-session-title" className="fl-type-section">
+                  {copy.focus.endSessionConfirmTitle}
+                </h2>
+                <p
+                  id="end-focus-session-description"
+                  className="fl-type-body mt-3 text-[var(--fl-muted)]"
+                >
+                  {copy.focus.endSessionConfirmDescription}
+                </p>
+                <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+                  <button
+                    ref={cancelEndSessionButtonRef}
+                    type="button"
+                    data-back-close
+                    onClick={() => setIsEndSessionDialogOpen(false)}
+                    className="fl-btn-secondary min-h-11"
+                  >
+                    {copy.focus.cancelEndSession}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsEndSessionDialogOpen(false);
+                      endFocusSessionManually();
+                    }}
+                    className="fl-btn-primary min-h-11"
+                  >
+                    {copy.focus.confirmEndSession}
+                  </button>
+                </div>
+              </motion.div>
+            </motion.div>
+          )}
+        </AnimatePresence>
       </StaggerGrid>
     );
   }

@@ -33,6 +33,11 @@
   - Every screen wired to ViewModel + Repository (no static-only UI).
   - Active Focus Mode & End Session confirmation verified by UI tests.
 
+### Current Workspace Checkpoint (2026-11-30)
+- Phase 1 remains preserved on `migration/phase-1-foundation`; this checkpoint does not repeat Phase 0 or rebuild the foundation.
+- An initial repository-backed Compose demo slice now covers Login, Home, Focus Timer, Dashboard, and Device in the `dev` flavor. Focus duration, pause/resume, active-mode navigation hiding, and end confirmation are included.
+- Phase 2 is still in progress. Refer to [`ANDROID_DEMO_STATUS.md`](./ANDROID_DEMO_STATUS.md) for implemented scope, outstanding work, and verification limits.
+
 ### Phase 3: Website Compatibility & Parity
 - **Tasks:**
   1. Update `index.html` & `src/index.css` to `Plus Jakarta Sans` (400–800) and reconcile design tokens.

@@ -229,6 +229,8 @@ export interface ActiveSessionRuntime {
   disconnectEvents: number;
   liftCountdownSeconds: number | null;
   pausedByAway: boolean;
+  isPausedByUser?: boolean;
+  timerUpdatedAtMs?: number;
 }
 
 export interface ScienceFact {

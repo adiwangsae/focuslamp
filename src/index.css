@@ -94,6 +94,7 @@
     scroll-behavior: auto;
     overscroll-behavior: none;
     overscroll-behavior-y: none;
+    background-color: var(--fl-bg);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizeLegibility;
@@ -101,6 +102,7 @@
 
   body {
     overscroll-behavior-y: none;
+    background-color: var(--fl-bg);
   }
 
   * {
@@ -871,4 +873,31 @@
       transform 185ms cubic-bezier(0.22, 1, 0.36, 1);
     will-change: opacity, transform;
   }
+
+  #root {
+    min-height: 100dvh;
+  }
+
+  .fl-safe-area-viewport {
+    box-sizing: border-box;
+    height: 100dvh;
+    padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px)
+      env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+    background-color: var(--fl-bg);
+    color: var(--fl-text);
+    transition: background-color 200ms ease, color 200ms ease;
+  }
+}
+
+.fl-safe-area-viewport [class~="min-h-screen"] {
+  min-height: 100%;
+}
+
+html.fl-focus-immersive .fl-safe-area-viewport {
+  padding: 0;
+}
+
+.fl-focus-active-layout {
+  position: relative;
+  left: calc((100vw - 100%) / 2);
 }

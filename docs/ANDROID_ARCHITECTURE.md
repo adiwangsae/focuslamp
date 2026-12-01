@@ -2,7 +2,7 @@
 
 **Platform:** Android Native (Primary Platform)  
 **Language & UI:** Kotlin, Jetpack Compose, Material 3  
-**Architecture:** Clean MVVM + Repository Pattern + Multi-Module / Feature Packages  
+**Architecture:** Clean MVVM + Repository Pattern in a single Android app module with feature packages
 **Min SDK / Target SDK:** Min SDK 26 (Android 8.0) / Target SDK 35 (Android 15) *(Open Decision: confirm exact minSdk)*
 
 ---
@@ -12,7 +12,7 @@
 | Layer | Choice | Rationale |
 |---|---|---|
 | UI | Jetpack Compose + Material 3 | Native declarative UI, adaptive layouts, smooth animations |
-| Navigation | Navigation Compose (Type-safe routes) | Supports deep links (`verify-email`, `reset-password`) and hiding bottom bar during active focus |
+| Navigation | Navigation Compose (string routes in the P0 shell) | P0 routes cover Focus, Dashboard, Home, Device, and Profile; typed routes and auth deep links remain future work |
 | State Management | `ViewModel` + `StateFlow` / `SharedFlow` | Lifecycle-aware, unidirectional data flow |
 | Dependency Injection | Hilt (`dagger.hilt`) | Standard Android DI; cleanly swaps `Mock*Repository` vs `Api*Repository` via BuildConfig/Flavors |
 | Networking | Retrofit + OkHttp + Kotlinx Serialization | Consistent REST client with Auth Interceptor (JWT refresh) |
@@ -24,13 +24,15 @@
 
 ## 2. Package & Module Structure
 
+The tree below is the intended feature structure. P0 currently keeps the existing demo screens and the new shell under `feature/demo`; the other feature packages are not yet implemented.
+
 ```text
 android/app/src/main/java/com/focuslamp/app/
 ├── FocusLampApplication.kt          # @HiltAndroidApp
 ├── MainActivity.kt                  # Edge-to-edge Compose host + DeepLink + Theme
 ├── core/
 │   ├── common/                      # Result wrapper, DispatcherProvider, DateTimeUtils
-│   ├── designsystem/                # Theme.kt, Color.kt, Type.kt (Plus Jakarta Sans), Components
+│   ├── designsystem/                # Theme.kt, Color.kt, Type.kt (Google Sans), Components
 │   ├── network/                     # Retrofit setup, AuthInterceptor, ApiErrorParser
 │   ├── database/                    # RoomDatabase, DAOs, Entities (PendingSessionEntity, etc.)
 │   ├── datastore/                   # UserPreferencesDataStore, TokenStorage
@@ -58,7 +60,7 @@ android/app/src/main/java/com/focuslamp/app/
 
 ## 3. Design System Tokens (`core/designsystem`)
 
-- **Typography:** `Plus Jakarta Sans` (Weights `400`, `500`, `600`, `700`, `800`) bundled in `res/font/`. Tabular numerals (`fontFeatureSettings = "tnum"`) for timers and stats.
+- **Typography:** Google Sans (Weights `400`, `500`, `600`, `700`) bundled in `res/font/`. Tabular numerals (`fontFeatureSettings = "tnum"`) for timers and stats.
 - **Light Theme:** Primary `#0028B3`, Secondary `#1746C8`, Soft Blue `#EAF0FC`, Background `#F5F7FB`, Surface `#FFFFFF`, OnBackground/Main Text `#252B38`.
 - **Dark Theme:** Primary `#8BA8FF`, Secondary `#5479E8`, Soft Blue `#202B42`, Background `#111827`, Surface `#1C2638`, OnBackground/Main Text `#F3F5FA`.
 - **Accent (restrained):** Warm `#F5C26B`, Warm Glow `#FFE8B8`.

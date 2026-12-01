@@ -1,6 +1,7 @@
 import { ChatMessage, FocusSession, Language, StreakInfo, UserProfile } from '../types';
 import { deriveDashboardMetrics, MIN_SESSIONS_FOR_PERSONALIZED_INSIGHT } from '../utils/analytics';
 import { calculateTotalXp, getLevelInfo } from '../utils/gamification';
+import { getApiConfig } from './apiClient';
 
 export interface AiReplyContext {
   user: UserProfile;
@@ -139,7 +140,11 @@ export const aiService = {
       const totalXp = calculateTotalXp(ctx.sessions);
       const levelInfo = getLevelInfo(totalXp);
 
-      const response = await fetch('/api/ai/chat', {
+      const apiBaseUrl = getApiConfig().baseUrl;
+      const apiUrl = apiBaseUrl
+        ? `${apiBaseUrl.replace(/\/+$/, '')}/api/ai/chat`
+        : '/api/ai/chat';
+      const response = await fetch(apiUrl, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

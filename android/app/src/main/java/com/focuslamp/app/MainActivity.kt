@@ -4,18 +4,18 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.core.view.WindowCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.focuslamp.app.core.designsystem.FocusLampTheme
+import com.focuslamp.app.core.datastore.ThemePreferenceStore
+import com.focuslamp.app.domain.model.ThemeMode
+import com.focuslamp.app.feature.demo.FocusLampDemo
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.launch
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
@@ -23,28 +23,29 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            FocusLampTheme {
-                Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(innerPadding)
-                            .padding(24.dp),
-                        verticalArrangement = Arrangement.Center,
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Text(
-                            text = "FocusLamp",
-                            style = MaterialTheme.typography.headlineLarge,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                        Text(
-                            text = "Android Native Foundation Ready (Phase 1)",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
+            val preferenceStore = remember { ThemePreferenceStore(applicationContext) }
+            val savedTheme = preferenceStore.themeMode.collectAsStateWithLifecycle(initialValue = null).value
+            val systemDarkTheme = isSystemInDarkTheme()
+            val darkTheme = savedTheme?.let { it == ThemeMode.DARK } ?: systemDarkTheme
+            val coroutineScope = rememberCoroutineScope()
+
+            SideEffect {
+                val insetsController = WindowCompat.getInsetsController(window, window.decorView)
+                insetsController.isAppearanceLightStatusBars = !darkTheme
+                insetsController.isAppearanceLightNavigationBars = !darkTheme
+            }
+
+            FocusLampTheme(darkTheme = darkTheme) {
+                FocusLampDemo(
+                    isDarkTheme = darkTheme,
+                    onToggleTheme = {
+                        coroutineScope.launch {
+                            preferenceStore.setThemeMode(
+                                if (darkTheme) ThemeMode.LIGHT else ThemeMode.DARK,
+                            )
+                        }
+                    },
+                )
             }
         }
     }

@@ -635,6 +635,7 @@ export const DashboardPage: React.FC = () => {
                 </h3>
                 <button
                   type="button"
+                  data-back-close
                   onClick={() => setSelectedSession(null)}
                   aria-label={copy.common.close}
                   className="fl-btn flex h-8 w-8 items-center justify-center rounded-full text-[var(--fl-muted)] hover:bg-[var(--fl-soft-blue)]"

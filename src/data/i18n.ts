@@ -100,7 +100,13 @@ export interface CopyDictionary {
     dockRequiredWarning: string;
     startFocus: string;
     activeSessionTitle: string;
+    pauseSession: string;
+    resumeSession: string;
     endSession: string;
+    endSessionConfirmTitle: string;
+    endSessionConfirmDescription: string;
+    cancelEndSession: string;
+    confirmEndSession: string;
     resultTitle: string;
     actualFocusLabel: string;
     awayTimeLabel: string;
@@ -308,7 +314,14 @@ export const COPY: Record<Language, CopyDictionary> = {
         'Phone must be placed on the FocusLamp FL-01 dock before starting a session.',
       startFocus: 'Start Focus',
       activeSessionTitle: 'Focus Session in Progress',
+      pauseSession: 'Pause',
+      resumeSession: 'Resume',
       endSession: 'End Session',
+      endSessionConfirmTitle: 'End this focus session?',
+      endSessionConfirmDescription:
+        'The current focus session will stop. Its progress will be processed using the existing session-recording flow.',
+      cancelEndSession: 'Back to Focus',
+      confirmEndSession: 'End Session',
       resultTitle: 'Session Summary',
       actualFocusLabel: 'Actual Focus Time',
       awayTimeLabel: 'Excluded Away Time',
@@ -516,7 +529,14 @@ export const COPY: Record<Language, CopyDictionary> = {
         'Ponsel harus diletakkan di dock FocusLamp FL-01 sebelum memulai sesi.',
       startFocus: 'Mulai Fokus',
       activeSessionTitle: 'Sesi Fokus Sedang Berlangsung',
+      pauseSession: 'Jeda',
+      resumeSession: 'Lanjutkan',
       endSession: 'Akhiri Sesi',
+      endSessionConfirmTitle: 'Akhiri sesi fokus ini?',
+      endSessionConfirmDescription:
+        'Sesi fokus yang sedang berjalan akan dihentikan. Progresnya akan diproses melalui mekanisme pencatatan sesi yang sudah tersedia.',
+      cancelEndSession: 'Kembali Fokus',
+      confirmEndSession: 'Akhiri Sesi',
       resultTitle: 'Ringkasan Sesi',
       actualFocusLabel: 'Waktu Fokus Aktual',
       awayTimeLabel: 'Waktu Meninggalkan Meja (Dikecualikan)',

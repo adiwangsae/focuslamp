@@ -224,6 +224,7 @@ export const FloatingFocusMate: React.FC = () => {
                   <button
                     type="button"
                     data-testid="focusmate-maximize-btn"
+                    data-back-close={isMaximized ? '' : undefined}
                     aria-pressed={isMaximized}
                     onClick={() =>
                       setPanelState((prev) => (prev === 'maximized' ? 'expanded' : 'maximized'))

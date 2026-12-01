@@ -1,7 +1,7 @@
 import React, { useEffect } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import { BarChart3, Cpu, Home, Play, Timer, Trophy, User } from 'lucide-react';
-import { motion, useReducedMotion } from 'motion/react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { useApp } from '../../contexts/AppContext';
 import { FL_EASE_STANDARD } from '../../utils/motion';
 import { getUserInitials } from '../../utils/userAvatar';
@@ -14,6 +14,10 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
   const location = useLocation();
   const prefersReduced = useReducedMotion();
   const isFullAiPage = location.pathname === '/ai';
+  const isFocusMode = Boolean(activeSession);
+  const shellTransition = prefersReduced
+    ? { duration: 0 }
+    : { duration: 0.18, ease: FL_EASE_STANDARD };
 
   const isAchievementsView =
     location.pathname === '/profile' &&
@@ -51,6 +55,9 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
   const activeNavIndex = mobileNavItems.findIndex((item) => location.pathname === item.to);
 
   const achievementsLabel = language === 'id' ? 'Pencapaian' : 'Achievements';
+  const contentClassName = isFocusMode
+    ? 'fl-focus-active-layout mx-auto flex min-h-full w-full max-w-3xl flex-1 flex-col px-4 py-4 sm:px-6 lg:px-8'
+    : 'mx-auto w-full max-w-[580px] px-4 pt-5 pb-24 sm:px-6 sm:pt-6 lg:max-w-6xl lg:px-8 lg:pt-8 lg:pb-14';
 
   const currentPageTitle =
     location.pathname === '/home'
@@ -71,14 +78,17 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
 
   return (
     <div
-      className={
-        isFullAiPage
-          ? 'flex h-[100dvh] w-full flex-col overflow-hidden overscroll-none bg-[var(--fl-bg)] text-[var(--fl-text)] lg:flex-row'
-          : 'flex h-[100dvh] w-full flex-col overflow-hidden overscroll-none bg-[var(--fl-bg)] text-[var(--fl-text)] lg:flex-row'
-      }
+      className="flex h-full w-full flex-col overflow-hidden overscroll-none bg-[var(--fl-bg)] text-[var(--fl-text)] lg:flex-row"
     >
       {/* Desktop Minimalist Modern Sidebar (lg and up: >= 1024px) */}
-      <aside
+      <AnimatePresence initial={false}>
+        {!isFocusMode && (
+      <motion.aside
+        key="workspace-sidebar"
+        initial={{ opacity: 0, x: -8 }}
+        animate={{ opacity: 1, x: 0 }}
+        exit={{ opacity: 0, x: -8 }}
+        transition={shellTransition}
         aria-label="Workspace Sidebar"
         className="hidden h-full shrink-0 flex-col justify-between border-r border-[var(--fl-border)]/80 bg-[var(--fl-surface)] lg:flex lg:w-[248px]"
       >
@@ -202,12 +212,23 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
             </span>
           </NavLink>
         </div>
-      </aside>
+      </motion.aside>
+        )}
+      </AnimatePresence>
 
       {/* Main Column */}
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         {/* Tablet & Mobile Compact Header (< lg, 56px) — Stationary outside scroll container */}
-        <header className="z-30 shrink-0 border-b border-[var(--fl-border)]/75 bg-white/95 backdrop-blur-md transition-colors duration-200 lg:hidden dark:bg-[#0D162B]/95">
+        <AnimatePresence initial={false}>
+          {!isFocusMode && (
+        <motion.header
+          key="mobile-app-header"
+          initial={{ opacity: 0, y: -6 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -6 }}
+          transition={shellTransition}
+          className="z-30 shrink-0 border-b border-[var(--fl-border)]/75 bg-[var(--fl-bg)] backdrop-blur-md transition-colors duration-200 lg:hidden"
+        >
           <div className="mx-auto flex h-14 max-w-[640px] items-center justify-between gap-2 px-4 sm:px-6">
             <BrandLogoLink variant="app" />
 
@@ -233,10 +254,21 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
               <NotificationCenter />
             </div>
           </div>
-        </header>
+        </motion.header>
+          )}
+        </AnimatePresence>
 
         {/* Slim Desktop Workspace Utility Bar (lg and up) — Stationary outside scroll container */}
-        <header className="z-30 hidden h-14 shrink-0 items-center justify-between gap-4 border-b border-[var(--fl-border)]/70 bg-white/92 px-8 backdrop-blur-md lg:flex dark:bg-[#0B1222]/92">
+        <AnimatePresence initial={false}>
+          {!isFocusMode && (
+        <motion.header
+          key="desktop-app-header"
+          initial={{ opacity: 0, y: -6 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -6 }}
+          transition={shellTransition}
+          className="z-30 hidden h-14 shrink-0 items-center justify-between gap-4 border-b border-[var(--fl-border)]/70 bg-white/92 px-8 backdrop-blur-md lg:flex dark:bg-[#0B1222]/92"
+        >
           <div className="flex min-w-0 items-center gap-2.5">
             <span className="fl-lang fl-type-nav truncate font-semibold text-[var(--fl-text)]">
               {currentPageTitle}
@@ -255,19 +287,23 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
             )}
             <NotificationCenter />
           </div>
-        </header>
+        </motion.header>
+          )}
+        </AnimatePresence>
 
         {/* Main Content — Dedicated Scroll Container (separated from Header, Sidebar, and Bottom Nav) */}
         {isFullAiPage ? (
-          <main className="mx-auto flex min-h-0 w-full flex-1 flex-col overflow-hidden px-2 pt-2 pb-[calc(5.25rem+env(safe-area-inset-bottom))] sm:px-4 sm:pt-3 lg:w-[min(100%-48px,1160px)] lg:px-0 lg:py-5">
+          <main className="mx-auto flex min-h-0 w-full flex-1 flex-col overflow-hidden px-2 pt-2 pb-[5.25rem] sm:px-4 sm:pt-3 lg:w-[min(100%-48px,1160px)] lg:px-0 lg:py-5">
             {children}
           </main>
         ) : (
           <main
             data-app-scroll-container="true"
-            className="fl-scrollbar min-h-0 flex-1 overflow-y-auto overflow-x-clip overscroll-y-none"
+            className={`fl-scrollbar min-h-0 flex-1 overflow-y-auto overflow-x-clip overscroll-y-none ${
+              isFocusMode ? 'flex flex-col' : ''
+            }`}
           >
-            <div className="mx-auto w-full max-w-[580px] px-4 pt-5 pb-[calc(6rem+env(safe-area-inset-bottom))] sm:px-6 sm:pt-6 lg:max-w-6xl lg:px-8 lg:pt-8 lg:pb-14">
+            <div className={contentClassName}>
               {children}
             </div>
           </main>
@@ -275,10 +311,17 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
       </div>
 
       {/* Magic Floating Bottom Navigation (Smartphone & Tablet < lg) — Nearly-opaque readable surface */}
-      <nav
+      <AnimatePresence initial={false}>
+        {!isFocusMode && (
+      <motion.nav
+        key="mobile-bottom-navigation"
+        initial={{ opacity: 0, y: 8 }}
+        animate={{ opacity: 1, y: 0 }}
+        exit={{ opacity: 0, y: 8 }}
+        transition={shellTransition}
         aria-label="Mobile Primary"
         data-testid="mobile-bottom-nav"
-        className="fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-30 mx-auto max-w-[420px] lg:hidden"
+        className="fixed inset-x-[max(0.75rem,env(safe-area-inset-left))] right-[max(0.75rem,env(safe-area-inset-right))] bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-30 mx-auto max-w-[420px] lg:hidden"
       >
         <div className="fl-bottom-nav relative h-[64px] rounded-[28px] px-1.5">
           {/* Gliding Magic Active Indicator Circle */}
@@ -359,7 +402,9 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
             })}
           </div>
         </div>
-      </nav>
+      </motion.nav>
+        )}
+      </AnimatePresence>
 
       {/* Floating FocusMate AI Panel */}
       <FloatingFocusMate />

@@ -10,7 +10,7 @@
     <application
         android:name=".FocusLampApplication"
         android:allowBackup="false"
-        android:label="FocusLamp"
+        android:label="@string/app_name"
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
         <activity
@@ -26,6 +26,11 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="focuslamp" android:host="verify-email" />
                 <data android:scheme="focuslamp" android:host="reset-password" />
+                <data android:scheme="focuslamp" android:host="focus" />
+                <data android:scheme="focuslamp" android:host="dashboard" />
+                <data android:scheme="focuslamp" android:host="home" />
+                <data android:scheme="focuslamp" android:host="device" />
+                <data android:scheme="focuslamp" android:host="profile" />
             </intent-filter>
         </activity>
     </application>

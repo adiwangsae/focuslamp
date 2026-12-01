@@ -99,6 +99,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ language }) => {
 
             <button
               type="button"
+              data-back-close
               onClick={dismiss}
               className="fl-btn mt-6 min-h-[40px] rounded-full px-5 py-2 text-xs font-semibold text-[var(--fl-muted)] hover:bg-[var(--fl-soft-blue)] hover:text-[var(--fl-text)]"
             >

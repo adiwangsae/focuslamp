@@ -44,6 +44,11 @@ import {
   createLanguageTransitionController,
   LanguageTransitionPhase,
 } from '../utils/languageTransition';
+import {
+  advanceFocusSessionClock,
+  pauseFocusSessionClock,
+  resumeFocusSessionClock,
+} from '../utils/focusSessionClock';
 
 interface AppContextValue {
   // Auth
@@ -97,6 +102,8 @@ interface AppContextValue {
   activeSession: ActiveSessionRuntime | null;
   lastCompletedSession: FocusSession | null;
   startFocusSession: (plannedMinutes: number, subjectTag: string) => boolean;
+  pauseFocusSession: () => void;
+  resumeFocusSession: () => void;
   endFocusSessionManually: () => void;
   saveSessionReflection: (sessionId: string, reflection: string) => void;
   clearLastCompletedSession: () => void;
@@ -181,6 +188,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [activeSession, setActiveSession] = useState<ActiveSessionRuntime | null>(
     () => initialSession?.activeSession ?? null
   );
+  const finalizedSessionIds = useRef(new Set<string>());
   const [lastCompletedSession, setLastCompletedSession] = useState<FocusSession | null>(null);
   const [queuedNotifications, setQueuedNotifications] = useState<NotificationItem[]>([]);
   const [aiTypingConvId, setAiTypingConvId] = useState<string | null>(null);
@@ -341,6 +349,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const finalizeActiveSession = useCallback(
     (runtime: ActiveSessionRuntime, finalStatus: SessionStatus) => {
       if (!currentUser || !activeAccount) return;
+      if (finalizedSessionIds.current.has(runtime.sessionId)) return;
+      finalizedSessionIds.current.add(runtime.sessionId);
 
       if (finalStatus === 'Completed' && currentUser.preferences.soundCuesEnabled) {
         playGentleCompletionCue();
@@ -461,55 +471,33 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   useEffect(() => {
     if (!isSessionActive) return;
 
-    const timer = window.setInterval(() => {
+    const syncSessionClock = () => {
       setActiveSession((curr) => {
         if (!curr) return null;
 
-        if (curr.state === 'AWAY') {
-          return {
-            ...curr,
-            awaySeconds: curr.awaySeconds + 1,
-          };
-        }
-
-        if (curr.state === 'PHONE_LIFTED') {
-          const nextTol = (curr.liftCountdownSeconds ?? 10) - 1;
-          if (nextTol <= 0) {
-            window.setTimeout(() => {
-              finalizeRef.current(curr, 'Interrupted');
-            }, 0);
-            return curr;
-          }
-          return {
-            ...curr,
-            liftCountdownSeconds: nextTol,
-          };
-        }
-
-        const nextRemaining = Math.max(0, curr.remainingSeconds - 1);
-        const nextActual = curr.actualFocusSeconds + 1;
-
-        if (nextRemaining === 0) {
-          const finished: ActiveSessionRuntime = {
-            ...curr,
-            remainingSeconds: 0,
-            actualFocusSeconds: nextActual,
-          };
+        const update = advanceFocusSessionClock(curr, Date.now());
+        if (update.finalStatus) {
+          const { runtime, finalStatus } = update;
           window.setTimeout(() => {
-            finalizeRef.current(finished, 'Completed');
+            finalizeRef.current(runtime, finalStatus);
           }, 0);
-          return finished;
         }
 
-        return {
-          ...curr,
-          remainingSeconds: nextRemaining,
-          actualFocusSeconds: nextActual,
-        };
+        return update.runtime;
       });
-    }, 1000);
+    };
 
-    return () => window.clearInterval(timer);
+    syncSessionClock();
+    const timer = window.setInterval(syncSessionClock, 1000);
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') syncSessionClock();
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
   }, [isSessionActive]);
 
   // Auth Actions
@@ -843,15 +831,40 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         disconnectEvents: 0,
         liftCountdownSeconds: null,
         pausedByAway: false,
+        isPausedByUser: false,
+        timerUpdatedAtMs: Date.now(),
       });
       return true;
     },
     [activeAccount]
   );
 
+  const pauseFocusSession = useCallback(() => {
+    const now = Date.now();
+    setActiveSession((curr) => {
+      if (!curr || curr.isPausedByUser) return curr;
+
+      const update = pauseFocusSessionClock(curr, now);
+      if (update.finalStatus) {
+        const { runtime, finalStatus } = update;
+        window.setTimeout(() => {
+          finalizeRef.current(runtime, finalStatus);
+        }, 0);
+        return runtime;
+      }
+      return update.runtime;
+    });
+  }, []);
+
+  const resumeFocusSession = useCallback(() => {
+    const now = Date.now();
+    setActiveSession((curr) => (curr ? resumeFocusSessionClock(curr, now) : curr));
+  }, []);
+
   const endFocusSessionManually = useCallback(() => {
     if (!activeSession) return;
-    finalizeActiveSession(activeSession, 'Manually Ended');
+    const update = advanceFocusSessionClock(activeSession, Date.now());
+    finalizeActiveSession(update.runtime, update.finalStatus ?? 'Manually Ended');
   }, [activeSession, finalizeActiveSession]);
 
   const saveSessionReflection = useCallback(
@@ -1146,6 +1159,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     activeSession,
     lastCompletedSession,
     startFocusSession,
+    pauseFocusSession,
+    resumeFocusSession,
     endFocusSessionManually,
     saveSessionReflection,
     clearLastCompletedSession,

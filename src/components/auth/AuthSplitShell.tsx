@@ -626,7 +626,7 @@ export const AuthSplitShell: React.FC<AuthSplitShellProps> = ({ mode }) => {
       : 'Pair calm countdown blocks, phone-dock focus discipline, and transparent progress tracking.';
 
   return (
-    <div className="relative flex min-h-[100dvh] flex-col overflow-x-clip bg-[var(--fl-bg)] text-[var(--fl-text)]">
+    <div className="relative flex min-h-full flex-col overflow-x-clip bg-[var(--fl-bg)] text-[var(--fl-text)]">
       {/* Upper header: NO duplicate Login/Get Started buttons; Translate hidden on smartphones (< md) */}
       <PublicHeader showAuthControls={false} hideTranslateOnMobile compact />
 

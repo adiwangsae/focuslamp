@@ -2,6 +2,7 @@ package com.focuslamp.app.core.di
 
 import android.content.Context
 import androidx.room.Room
+import com.focuslamp.app.BuildConfig
 import com.focuslamp.app.core.database.ActiveSessionDao
 import com.focuslamp.app.core.database.FocusLampDatabase
 import com.focuslamp.app.data.mock.MockAiRepository
@@ -12,7 +13,6 @@ import com.focuslamp.app.domain.repository.AiRepository
 import com.focuslamp.app.domain.repository.AuthRepository
 import com.focuslamp.app.domain.repository.DeviceRepository
 import com.focuslamp.app.domain.repository.SessionRepository
-import dagger.Binds
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -34,17 +34,38 @@ object DatabaseModule {
 
 @Module
 @InstallIn(SingletonComponent::class)
-abstract class RepositoryModule {
-    // In Phase 2/3, swap via BuildConfig.USE_MOCK_DATA or flavor source sets to Api*Repository
-    @Binds
-    abstract fun bindAuthRepository(impl: MockAuthRepository): AuthRepository
+object RepositoryModule {
+    private fun requireMockData() {
+        check(BuildConfig.USE_MOCK_DATA) {
+            "API repositories are not implemented yet; use the dev flavor for the mock-backed demo."
+        }
+    }
 
-    @Binds
-    abstract fun bindSessionRepository(impl: MockSessionRepository): SessionRepository
+    @Provides
+    @Singleton
+    fun provideAuthRepository(impl: MockAuthRepository): AuthRepository {
+        requireMockData()
+        return impl
+    }
 
-    @Binds
-    abstract fun bindDeviceRepository(impl: MockDeviceRepository): DeviceRepository
+    @Provides
+    @Singleton
+    fun provideSessionRepository(impl: MockSessionRepository): SessionRepository {
+        requireMockData()
+        return impl
+    }
 
-    @Binds
-    abstract fun bindAiRepository(impl: MockAiRepository): AiRepository
+    @Provides
+    @Singleton
+    fun provideDeviceRepository(impl: MockDeviceRepository): DeviceRepository {
+        requireMockData()
+        return impl
+    }
+
+    @Provides
+    @Singleton
+    fun provideAiRepository(impl: MockAiRepository): AiRepository {
+        requireMockData()
+        return impl
+    }
 }

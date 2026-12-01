@@ -152,6 +152,7 @@ export const NotificationCenter: React.FC = () => {
                   )}
                   <button
                     type="button"
+                    data-back-close
                     onClick={closePanel}
                     aria-label={copy.common.close}
                     className="flex h-8 w-8 items-center justify-center rounded-full text-[var(--fl-muted)] hover:bg-[var(--fl-soft-blue)] hover:text-[var(--fl-text)]"

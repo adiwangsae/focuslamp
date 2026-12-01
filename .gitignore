@@ -1,8 +1,28 @@
 node_modules/
 build/
 dist/
+.gradle/
+local.properties
 coverage/
 .DS_Store
 *.log
 .env*
 !.env.example
+
+# Android signing
+*.jks
+*.keystore
+*.p12
+*.pfx
+key.properties
+keystore.properties
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.pyc
+
+# Debug dumps
+*.hprof
+*.dump
