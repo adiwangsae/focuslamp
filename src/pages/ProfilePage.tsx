@@ -25,6 +25,7 @@ import { Language, NotificationRetention, ThemeMode } from '../types';
 import { FL_EASE_STANDARD, tabContentVariants } from '../utils/motion';
 import { validateEmailAddress, validateFullName } from '../utils/validation';
 import { getUserInitials } from '../utils/userAvatar';
+import { getLogoutPath } from '../utils/platformRouting';
 
 type ProfileTab = 'account' | 'achievements';
 
@@ -80,10 +81,8 @@ export const ProfilePage: React.FC = () => {
   };
 
   const handleLogout = () => {
-    navigate('/', { replace: true });
-    window.setTimeout(() => {
-      logout();
-    }, 0);
+    logout();
+    navigate(getLogoutPath(), { replace: true });
   };
 
   const handleOpenEdit = () => {
@@ -476,17 +475,28 @@ export const ProfilePage: React.FC = () => {
                   </label>
                   <select
                     id="pref-duration"
-                    value={currentUser?.preferences.defaultFocusMinutes ?? 25}
+                    value={Math.min(
+                      currentUser?.preferences.defaultFocusMinutes ?? 25,
+                      currentUser?.preferences.dailyTargetMinutes ?? 60
+                    )}
                     onChange={(e) =>
                       updatePreferences({ defaultFocusMinutes: Number(e.target.value) })
                     }
                     className="fl-input fl-type-body mt-2 !min-h-[44px] w-full border border-[var(--fl-border)] bg-[var(--fl-bg)] px-3.5 py-2 text-[var(--fl-text)]"
                   >
-                    {[15, 25, 30, 45, 60].map((m) => (
-                      <option key={m} value={m}>
-                        {m} {language === 'id' ? 'menit' : 'minutes'}
-                      </option>
-                    ))}
+                    {Array.from(
+                      new Set(
+                        [15, 25, 30, 45, 60, 90, 120].filter(
+                          (m) => m <= (currentUser?.preferences.dailyTargetMinutes ?? 60)
+                        )
+                      )
+                    )
+                      .sort((a, b) => a - b)
+                      .map((m) => (
+                        <option key={m} value={m}>
+                          {m} {language === 'id' ? 'menit' : 'minutes'}
+                        </option>
+                      ))}
                   </select>
                 </div>
 

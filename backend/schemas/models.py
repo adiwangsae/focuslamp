@@ -74,6 +74,8 @@ class UserPreferencesPatch(BaseModel):
     notification_retention: Optional[Literal["3d", "1w", "1m"]] = None
     phone_lift_tolerance_seconds: Optional[int] = Field(default=None, ge=3, le=120)
     onboarding_completed: Optional[bool] = None
+    pre_home_onboarding_completed: Optional[bool] = None
+    in_home_tutorial_completed: Optional[bool] = None
 
 
 class UserProfilePatch(BaseModel):
@@ -92,6 +94,8 @@ class UserProfileResponse(BaseModel):
     avatar_url: str
     email_verified: bool
     onboarding_completed: bool
+    pre_home_onboarding_completed: bool = False
+    in_home_tutorial_completed: bool = False
     welcome_greeting_seen: bool
     created_at: datetime
     preferences: UserPreferencesSchema
@@ -250,6 +254,8 @@ class DevicePairRequest(BaseModel):
     hardware_id: str = Field(min_length=3, max_length=120)
     device_name: str = Field(default="FocusLamp FL-01", max_length=120)
     firmware_version: str = Field(default="", max_length=32)
+    setup_id: Optional[str] = Field(default=None, min_length=3, max_length=120)
+    pairing_token: Optional[str] = Field(default=None, min_length=16, max_length=512)
 
 
 class DeviceCommandRequest(BaseModel):

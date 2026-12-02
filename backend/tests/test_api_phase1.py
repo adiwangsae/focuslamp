@@ -128,6 +128,59 @@ async def test_auth_register_login_refresh_logout(api_client) -> None:
 
 
 @pytest.mark.asyncio
+async def test_device_pairing_ownership_and_unpair(api_client) -> None:
+    client, _ = api_client
+    u1 = await client.post(
+        "/api/v1/auth/register",
+        json={"name": "Device Owner", "email": "owner@example.com", "password": "password123", "language": "en"},
+    )
+    u2 = await client.post(
+        "/api/v1/auth/register",
+        json={"name": "Other User", "email": "other@example.com", "password": "password123", "language": "en"},
+    )
+    h1 = {"Authorization": f"Bearer {u1.json()['tokens']['access_token']}"}
+    h2 = {"Authorization": f"Bearer {u2.json()['tokens']['access_token']}"}
+
+    pair = await client.post(
+        "/api/v1/devices/pair",
+        json={
+            "hardware_id": "FL01-ABC-123",
+            "device_name": "FocusLamp FL-01",
+            "firmware_version": "",
+            "setup_id": "SETUP-ABC-123",
+            "pairing_token": "secure-device-token-123456",
+        },
+        headers=h1,
+    )
+    assert pair.status_code == 201
+    assert pair.json()["hardware_id"] == "FL01-ABC-123"
+    assert pair.json()["connected"] is False
+
+    conflict = await client.post(
+        "/api/v1/devices/pair",
+        json={
+            "hardware_id": "FL01-ABC-123",
+            "device_name": "FocusLamp FL-01",
+            "setup_id": "SETUP-ABC-123",
+            "pairing_token": "secure-device-token-123456",
+        },
+        headers=h2,
+    )
+    assert conflict.status_code == 403
+
+    own_list = await client.get("/api/v1/devices", headers=h1)
+    assert own_list.status_code == 200
+    assert len(own_list.json()) == 1
+
+    remove = await client.delete(
+        f"/api/v1/devices/{own_list.json()[0]['id']}",
+        headers=h1,
+    )
+    assert remove.status_code == 200
+    assert remove.json()["ok"] is True
+
+
+@pytest.mark.asyncio
 async def test_session_over_60_minutes_recovery_and_user_isolation(api_client) -> None:
     client, _ = api_client
     u1 = await client.post(

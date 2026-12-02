@@ -2,7 +2,7 @@ import React from 'react';
 import { BrowserRouter, Navigate, useLocation, useNavigate, useNavigationType } from 'react-router-dom';
 import { AnimatePresence, motion, MotionConfig } from 'motion/react';
 import { App as CapacitorApp } from '@capacitor/app';
-import { Capacitor, registerPlugin } from '@capacitor/core';
+import { registerPlugin } from '@capacitor/core';
 import type { PluginListenerHandle } from '@capacitor/core';
 import { StatusBar, Style } from '@capacitor/status-bar';
 import { AppProvider, useApp } from './contexts/AppContext';
@@ -12,6 +12,7 @@ import { AnimatedPage } from './components/motion/MotionPrimitives';
 import { LenisProvider } from './components/common/LenisProvider';
 import { SplashScreen } from './components/common/SplashScreen';
 import { ToastContainer } from './components/common/StatePrimitives';
+import { NotificationPopupContainer } from './components/notifications/NotificationPopupContainer';
 import { LandingPage } from './pages/LandingPage';
 import { AuthLandingPage } from './pages/AuthLandingPage';
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
@@ -24,6 +25,7 @@ import { DashboardPage } from './pages/DashboardPage';
 import { DevicePage } from './pages/DevicePage';
 import { ProfilePage } from './pages/ProfilePage';
 import { FocusMatePage } from './pages/FocusMatePage';
+import { getAppEntryPath, isAndroidApp } from './utils/platformRouting';
 
 const AUTH_SHELL_PATHS = new Set(['/home', '/focus', '/dashboard', '/device', '/profile', '/ai']);
 const FocusMode = registerPlugin<{ setImmersiveMode(options: { enabled: boolean }): Promise<void> }>(
@@ -44,6 +46,7 @@ type BackPrompt = 'exit-app' | 'leave-focus' | null;
 
 interface BackNavigationState {
   pathname: string;
+  isAuthenticated: boolean;
   activeFocusMode: boolean;
   prompt: BackPrompt;
   setPrompt: React.Dispatch<React.SetStateAction<BackPrompt>>;
@@ -134,10 +137,17 @@ const renderShellPage = (pathname: string) => {
 };
 
 const ProtectedAppLayout: React.FC = () => {
-  const { activeSession } = useApp();
+  const { activeSession, currentUser } = useApp();
   const location = useLocation();
   const isFullAi = location.pathname === '/ai';
   const isActiveFocusPage = Boolean(activeSession && location.pathname === '/focus');
+
+  if (
+    currentUser &&
+    !(currentUser.preHomeOnboardingCompleted ?? currentUser.onboardingCompleted)
+  ) {
+    return <Navigate to="/onboarding" replace />;
+  }
 
   if (activeSession && location.pathname !== '/focus') {
     return <Navigate to="/focus" replace />;
@@ -180,7 +190,7 @@ const AppRoutes: React.FC = () => {
   const navigationType = useNavigationType();
   const isAppShellRoute = AUTH_SHELL_PATHS.has(location.pathname);
   const isSplitAuthRoute = location.pathname === '/login' || location.pathname === '/register';
-  const isAndroidNative = Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android';
+  const isAndroidNative = isAndroidApp();
   const shouldUseImmersiveFocus = Boolean(activeSession && location.pathname === '/focus');
   const [backPrompt, setBackPrompt] = React.useState<BackPrompt>(null);
   const routeHistoryRef = React.useRef<string[]>([]);
@@ -205,6 +215,7 @@ const AppRoutes: React.FC = () => {
 
   backStateRef.current = {
     pathname: location.pathname,
+    isAuthenticated: Boolean(currentUser),
     activeFocusMode: shouldUseImmersiveFocus,
     prompt: backPrompt,
     setPrompt: setBackPrompt,
@@ -232,6 +243,11 @@ const AppRoutes: React.FC = () => {
 
         if (state.activeFocusMode) {
           state.setPrompt('leave-focus');
+          return;
+        }
+
+        if (state.pathname === '/login' && !state.isAuthenticated) {
+          state.setPrompt('exit-app');
           return;
         }
 
@@ -318,16 +334,22 @@ const AppRoutes: React.FC = () => {
   );
 
   if (!isAppShellRoute) {
+    const preHomeDone = Boolean(
+      currentUser?.preHomeOnboardingCompleted ?? currentUser?.onboardingCompleted
+    );
     if (
       (location.pathname === '/login' ||
         location.pathname === '/register' ||
         location.pathname === '/auth') &&
       currentUser
     ) {
-      return <Navigate to={currentUser.onboardingCompleted ? '/home' : '/onboarding'} replace />;
+      return <Navigate to={preHomeDone ? '/home' : '/onboarding'} replace />;
     }
     if (location.pathname === '/onboarding' && !currentUser) {
       return <Navigate to="/login" replace />;
+    }
+    if (location.pathname === '/onboarding' && currentUser && preHomeDone) {
+      return <Navigate to="/home" replace />;
     }
     if (!PUBLIC_PATHS.has(location.pathname)) {
       return <Navigate to="/" replace />;
@@ -336,8 +358,13 @@ const AppRoutes: React.FC = () => {
 
   const renderPublicContent = () => {
     switch (location.pathname) {
-      case '/':
-        return <LandingPage />;
+      case '/': {
+        const entryPath = getAppEntryPath(
+          Boolean(currentUser),
+          Boolean(currentUser?.onboardingCompleted)
+        );
+        return entryPath === '/' ? <LandingPage /> : <Navigate to={entryPath} replace />;
+      }
       case '/auth':
         return <AuthLandingPage />;
       case '/forgot-password':
@@ -355,7 +382,7 @@ const AppRoutes: React.FC = () => {
 
   return (
     <>
-      <SplashScreen language={language} />
+      <SplashScreen language={language} isAndroidNative={isAndroidNative} />
       <ToastContainer toasts={toasts} onDismiss={dismissToast} />
       <AnimatePresence>
         {backPrompt && (
@@ -474,6 +501,7 @@ export default function App() {
       <AppProvider>
         <BrowserRouter>
           <LenisProvider>
+            <NotificationPopupContainer />
             <AppRoutes />
           </LenisProvider>
         </BrowserRouter>

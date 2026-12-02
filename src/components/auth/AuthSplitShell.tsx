@@ -60,13 +60,13 @@ const LoginFormPanel: React.FC<{
     }
   }, [routeState?.prefillEmail, onEmailSync]);
 
-  const navigateHomeReplacingAuth = () => {
+  const navigateTargetReplacingAuth = (target: '/home' | '/onboarding') => {
     clearAuthDraft();
     if (window.history.length <= 2) {
       window.history.replaceState(null, '', '/');
-      navigate('/home');
+      navigate(target);
     } else {
-      navigate('/home', { replace: true });
+      navigate(target, { replace: true });
     }
   };
 
@@ -85,7 +85,7 @@ const LoginFormPanel: React.FC<{
         setErrors({ form: res.error });
         return;
       }
-      navigateHomeReplacingAuth();
+      navigateTargetReplacingAuth(res.preHomeOnboardingCompleted ? '/home' : '/onboarding');
     } finally {
       setSubmitting(false);
     }
@@ -278,10 +278,12 @@ const RegisterFormPanel: React.FC<{
 
       clearAuthDraft();
       setErrors({});
-      setRegisteredAccount({
-        name: name.trim(),
-        email: res.email ?? email.trim().toLowerCase(),
-      });
+      if (window.history.length <= 2) {
+        window.history.replaceState(null, '', '/');
+        navigate('/onboarding');
+      } else {
+        navigate('/onboarding', { replace: true });
+      }
     } finally {
       setSubmitting(false);
     }

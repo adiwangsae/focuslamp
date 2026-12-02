@@ -8,12 +8,14 @@ const SPLASH_SEEN_KEY = 'focuslamp_splash_seen_v1';
 
 interface SplashScreenProps {
   language: Language;
+  isAndroidNative: boolean;
 }
 
-export const SplashScreen: React.FC<SplashScreenProps> = ({ language }) => {
+export const SplashScreen: React.FC<SplashScreenProps> = ({ language, isAndroidNative }) => {
   const prefersReduced = useReducedMotion();
   const [visible, setVisible] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
+    if (isAndroidNative) return true;
     const params = new URLSearchParams(window.location.search);
     if (params.get('autostart') === '1' || params.get('skipSplash') === '1') {
       sessionStorage.setItem(SPLASH_SEEN_KEY, '1');
@@ -29,7 +31,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ language }) => {
   useEffect(() => {
     if (!visible) return;
     const isRepeat = localStorage.getItem(SPLASH_SEEN_KEY) === '1';
-    const durationMs = isRepeat ? 850 : 2100;
+    const durationMs = isAndroidNative || isRepeat ? 850 : 2100;
 
     const timer = window.setTimeout(() => {
       sessionStorage.setItem(SPLASH_SEEN_KEY, '1');
@@ -38,7 +40,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ language }) => {
     }, durationMs);
 
     return () => window.clearTimeout(timer);
-  }, [visible]);
+  }, [isAndroidNative, visible]);
 
   const dismiss = () => {
     sessionStorage.setItem(SPLASH_SEEN_KEY, '1');
@@ -97,14 +99,16 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ language }) => {
               />
             </div>
 
-            <button
-              type="button"
-              data-back-close
-              onClick={dismiss}
-              className="fl-btn mt-6 min-h-[40px] rounded-full px-5 py-2 text-xs font-semibold text-[var(--fl-muted)] hover:bg-[var(--fl-soft-blue)] hover:text-[var(--fl-text)]"
-            >
-              {language === 'id' ? 'Lewati' : 'Skip'}
-            </button>
+            {!isAndroidNative && (
+              <button
+                type="button"
+                data-back-close
+                onClick={dismiss}
+                className="fl-btn mt-6 min-h-[40px] rounded-full px-5 py-2 text-xs font-semibold text-[var(--fl-muted)] hover:bg-[var(--fl-soft-blue)] hover:text-[var(--fl-text)]"
+              >
+                {language === 'id' ? 'Lewati' : 'Skip'}
+              </button>
+            )}
           </motion.div>
         </motion.div>
       )}

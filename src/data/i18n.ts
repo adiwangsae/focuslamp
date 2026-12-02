@@ -248,8 +248,9 @@ export const COPY: Record<Language, CopyDictionary> = {
       registerTitle: 'Create your FocusLamp account',
       registerSubtitle:
         'Create your personal FocusLamp account to track focus sessions and study habits.',
-      forgotTitle: 'Reset your password',
-      forgotSubtitle: 'Enter your email address to issue a 30-minute recovery token.',
+      forgotTitle: 'Reset Your Password',
+      forgotSubtitle:
+        'Enter the email address associated with your FocusLamp account. We will send you a link to reset your password.',
       resetTitle: 'Choose a new password',
       resetSubtitle: 'Enter your recovery token before it expires.',
       verifyTitle: 'Verify your email address',
@@ -263,7 +264,7 @@ export const COPY: Record<Language, CopyDictionary> = {
       forgotLink: 'Forgot password?',
       loginButton: 'Log In',
       registerButton: 'Create Account',
-      sendResetButton: 'Send Recovery Link',
+      sendResetButton: 'Send Reset Link',
       updatePasswordButton: 'Update Password',
       verifyNowButton: 'Confirm Verification',
       resendVerificationButton: 'Resend Verification Email',
@@ -463,8 +464,9 @@ export const COPY: Record<Language, CopyDictionary> = {
       registerTitle: 'Buat akun FocusLamp Anda',
       registerSubtitle:
         'Buat akun FocusLamp pribadi Anda untuk mencatat sesi fokus dan kebiasaan belajar.',
-      forgotTitle: 'Atur ulang kata sandi',
-      forgotSubtitle: 'Masukkan email Anda untuk membuat token pemulihan 30 menit.',
+      forgotTitle: 'Atur Ulang Kata Sandi',
+      forgotSubtitle:
+        'Masukkan alamat email yang terkait dengan akun FocusLamp Anda. Kami akan mengirimkan tautan untuk mengatur ulang kata sandi Anda.',
       resetTitle: 'Buat kata sandi baru',
       resetSubtitle: 'Masukkan token pemulihan sebelum masa berlakunya habis.',
       verifyTitle: 'Verifikasi alamat email Anda',
@@ -478,7 +480,7 @@ export const COPY: Record<Language, CopyDictionary> = {
       forgotLink: 'Lupa kata sandi?',
       loginButton: 'Masuk',
       registerButton: 'Buat Akun',
-      sendResetButton: 'Kirim Tautan Pemulihan',
+      sendResetButton: 'Kirim Tautan Atur Ulang',
       updatePasswordButton: 'Perbarui Kata Sandi',
       verifyNowButton: 'Konfirmasi Verifikasi',
       resendVerificationButton: 'Kirim Ulang Email Verifikasi',

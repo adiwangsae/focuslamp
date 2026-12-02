@@ -40,6 +40,10 @@ import {
   STORAGE_KEYS,
   UserAppDataRecord,
 } from '../services/authStorage';
+import { authApi, AuthTokenPair } from '../services/authApi';
+import { deviceApi, RemoteDevice } from '../services/deviceApi';
+import { getApiConfig } from '../services/apiClient';
+import { isAndroidApp } from '../utils/platformRouting';
 import {
   createLanguageTransitionController,
   LanguageTransitionPhase,
@@ -49,6 +53,11 @@ import {
   pauseFocusSessionClock,
   resumeFocusSessionClock,
 } from '../utils/focusSessionClock';
+import {
+  clampDefaultFocusMinutesToDailyTarget,
+  clampDurationToRemainingGoal,
+  getDailyFocusGoalProgress,
+} from '../utils/focusGoal';
 
 interface AppContextValue {
   // Auth
@@ -58,13 +67,15 @@ interface AppContextValue {
     email: string,
     password: string,
     rememberMe: boolean
-  ) => Promise<{ ok: boolean; error?: string }>;
+  ) => Promise<{ ok: boolean; preHomeOnboardingCompleted?: boolean; error?: string }>;
   registerUser: (
     name: string,
     email: string,
     password: string
   ) => Promise<{ ok: boolean; email?: string; error?: string }>;
   completeOnboarding: (prefs: Partial<UserPreferences>) => void;
+  completePreHomeOnboarding: () => void;
+  completeInHomeTutorial: () => void;
   markWelcomeGreetingSeen: () => void;
   logout: () => void;
   rememberedEmail: string;
@@ -72,7 +83,7 @@ interface AppContextValue {
   // Verification & Password Reset
   authTokens: Record<string, AuthTokenRecord>;
   latestVerificationTokenForUser: string | null;
-  requestPasswordReset: (email: string) => AuthTokenRecord;
+  requestPasswordReset: (email: string) => Promise<{ ok: boolean; token?: string; error?: string }>;
   consumePasswordReset: (
     token: string,
     newPassword: string
@@ -97,6 +108,13 @@ interface AppContextValue {
 
   // Device
   device: DeviceState;
+  pairDevice: (payload: {
+    hardwareId: string;
+    deviceName: string;
+    setupId: string;
+    pairingToken: string;
+  }) => Promise<{ ok: boolean; error?: string }>;
+  unpairDevice: () => Promise<{ ok: boolean; error?: string }>;
 
   // Focus Session Engine
   activeSession: ActiveSessionRuntime | null;
@@ -198,6 +216,22 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   );
   const [toasts, setToasts] = useState<ToastNotice[]>([]);
 
+  // Backend-backed session tokens (used when VITE_API_BASE_URL is configured).
+  const [accessToken, setAccessToken] = useState<string>(() => {
+    try {
+      return localStorage.getItem('focuslamp_access_token_v1') ?? '';
+    } catch {
+      return '';
+    }
+  });
+  const [refreshToken, setRefreshToken] = useState<string>(() => {
+    try {
+      return localStorage.getItem('focuslamp_refresh_token_v1') ?? '';
+    } catch {
+      return '';
+    }
+  });
+
   const currentUser = activeAccount?.profile ?? null;
   const selectedLanguage: Language = currentUser?.preferences.language ?? guestLanguage;
   const [renderedLanguage, setRenderedLanguage] = useState<Language>(selectedLanguage);
@@ -297,6 +331,61 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       root.classList.remove('dark');
     }
   }, [theme]);
+
+  // Restore an API-backed session on mount when a stored access token exists.
+  useEffect(() => {
+    let mounted = true;
+    if (!accessToken || activeAccount) return;
+    (async () => {
+      const res = await authApi.me(accessToken);
+      if (!mounted || !res.ok || !res.user) return;
+      const prefs = res.user.preferences;
+      const profile: UserProfile = {
+        id: res.user.id,
+        accountType: 'registered',
+        name: res.user.name,
+        email: res.user.email,
+        emailVerified: res.user.emailVerified,
+        pendingEmail: res.user.pendingEmail,
+        roleLabel: res.user.roleLabel,
+        major: res.user.major,
+        avatarUrl: res.user.avatarUrl,
+        joinedAt: res.user.joinedAt,
+        createdAtIso: res.user.createdAtIso,
+        onboardingCompleted: res.user.onboardingCompleted,
+        welcomeGreetingSeen: res.user.welcomeGreetingSeen,
+        preHomeOnboardingCompleted: res.user.preHomeOnboardingCompleted,
+        inHomeTutorialCompleted: res.user.inHomeTutorialCompleted,
+        preferences: {
+          language: prefs.language,
+          theme: prefs.theme,
+          defaultFocusMinutes: prefs.defaultFocusMinutes,
+          dailyTargetMinutes: prefs.dailyTargetMinutes,
+          notificationsEnabled: prefs.notificationsEnabled,
+          soundCuesEnabled: prefs.soundCuesEnabled,
+          studyRemindersEnabled: prefs.studyRemindersEnabled,
+          notificationRetention: prefs.notificationRetention,
+          phoneLiftToleranceSeconds: prefs.phoneLiftToleranceSeconds,
+        },
+      };
+      const userData: UserAppDataRecord = {
+        userId: res.user.id,
+        accountType: 'registered',
+        profile,
+        device: createDisconnectedRealDeviceState(),
+        sessions: [],
+        notifications: [],
+        conversations: [],
+        activeConversationId: '',
+        factsExploredIds: [],
+      };
+      setActiveAccount(userData);
+      setAllAccountEmails([res.user.email]);
+    })();
+    return () => {
+      mounted = false;
+    };
+  }, [accessToken, activeAccount]);
 
   const dismissToast = useCallback((id: string) => {
     setToasts((prev) => prev.filter((t) => t.id !== id));
@@ -406,6 +495,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         groupKey: 'session_summary',
       };
 
+      const prevGoal = getDailyFocusGoalProgress(
+        sessions,
+        currentUser.preferences.dailyTargetMinutes
+      );
+      const nextGoal = getDailyFocusGoalProgress(
+        nextSessions,
+        currentUser.preferences.dailyTargetMinutes
+      );
+      const dailyGoalJustReached = !prevGoal.goalReached && nextGoal.goalReached;
+
       const achNotifs: NotificationItem[] = newlyUnlocked.map((ach) => ({
         id: `notif-ach-${ach.id}-${completedRecord.id}`,
         eventId: `evt-ach-unlock-${currentUser.id}-${ach.id}`,
@@ -419,12 +518,30 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         groupKey: 'achievements',
       }));
 
+      const goalNotif: NotificationItem | null = dailyGoalJustReached
+        ? {
+            id: `notif-goal-${nextGoal.localDate}`,
+            eventId: `evt-goal-${currentUser.id}-${nextGoal.localDate}`,
+            category: 'Focus Session',
+            titleEn: 'Daily focus goal reached!',
+            titleId: 'Target fokus harian tercapai!',
+            messageEn: `You reached ${nextGoal.dailyTargetMinutes} minutes of focus today.`,
+            messageId: `Anda mencapai ${nextGoal.dailyTargetMinutes} menit fokus hari ini.`,
+            timestampIso: new Date().toISOString(),
+            read: false,
+            groupKey: 'daily_goal',
+          }
+        : null;
+
       mutateActiveAccount((acc) => {
         let updatedNotifs = acc.notifications;
         for (const qn of queuedNotifications) {
           updatedNotifs = appendUniqueNotification(updatedNotifs, qn);
         }
         updatedNotifs = appendUniqueNotification(updatedNotifs, sessionNotif);
+        if (goalNotif) {
+          updatedNotifs = appendUniqueNotification(updatedNotifs, goalNotif);
+        }
         for (const an of achNotifs) {
           updatedNotifs = appendUniqueNotification(updatedNotifs, an);
         }
@@ -506,7 +623,66 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       email: string,
       password: string,
       rememberMe: boolean
-    ): Promise<{ ok: boolean; error?: string }> => {
+    ): Promise<{ ok: boolean; preHomeOnboardingCompleted?: boolean; error?: string }> => {
+      const apiConfigured = Boolean(getApiConfig().baseUrl) || !isAndroidApp();
+      if (apiConfigured) {
+        const res = await authApi.login(email, password);
+        if (res.ok && res.user && res.tokens) {
+          try {
+            localStorage.setItem('focuslamp_access_token_v1', res.tokens.accessToken);
+            localStorage.setItem('focuslamp_refresh_token_v1', res.tokens.refreshToken);
+            setAccessToken(res.tokens.accessToken);
+            setRefreshToken(res.tokens.refreshToken);
+          } catch {
+            // Ignore storage errors
+          }
+          const normalized = email.trim().toLowerCase();
+          try {
+            if (rememberMe) {
+              localStorage.setItem(STORAGE_KEYS.REMEMBERED_EMAIL, normalized);
+              setRememberedEmail(normalized);
+            } else {
+              localStorage.removeItem(STORAGE_KEYS.REMEMBERED_EMAIL);
+              setRememberedEmail('');
+            }
+          } catch {
+            // Ignore storage errors
+          }
+          setActiveSession(null);
+          setLastCompletedSession(null);
+          setQueuedNotifications([]);
+          const userData: UserAppDataRecord = {
+            userId: res.user.id,
+            accountType: 'registered',
+            profile: res.user as unknown as UserProfile,
+            device: createDisconnectedRealDeviceState(),
+            sessions: [],
+            notifications: [],
+            conversations: [],
+            activeConversationId: '',
+            factsExploredIds: [],
+          };
+          setActiveAccount(userData);
+          setAllAccountEmails(authStorage.getAllKnownEmails());
+          return {
+            ok: true,
+            preHomeOnboardingCompleted: Boolean(
+              res.user.preHomeOnboardingCompleted ?? res.user.onboardingCompleted
+            ),
+          };
+        }
+        // If explicit remote URL is set or backend returned auth failure (401), do not fall back to local
+        if (getApiConfig().baseUrl || res.code === 'INVALID_CREDENTIALS') {
+          return {
+            ok: false,
+            error:
+              selectedLanguage === 'id'
+                ? 'Email atau kata sandi tidak valid. Periksa kembali kredensial Anda.'
+                : 'Invalid email or password. Please check your credentials and try again.',
+          };
+        }
+      }
+
       const res = await authStorage.authenticateWithCredentials({
         email,
         password,
@@ -539,7 +715,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setLastCompletedSession(null);
       setQueuedNotifications([]);
       setActiveAccount(res.userData);
-      return { ok: true };
+      return {
+        ok: true,
+        preHomeOnboardingCompleted: Boolean(
+          res.userData.profile.preHomeOnboardingCompleted ??
+            res.userData.profile.onboardingCompleted
+        ),
+      };
     },
     [selectedLanguage]
   );
@@ -550,6 +732,54 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       email: string,
       password: string
     ): Promise<{ ok: boolean; email?: string; error?: string }> => {
+      const apiConfigured = Boolean(getApiConfig().baseUrl) || !isAndroidApp();
+      if (apiConfigured) {
+        const res = await authApi.register(name, email, password, selectedLanguage);
+        if (res.ok && res.user && res.tokens) {
+          try {
+            localStorage.setItem('focuslamp_access_token_v1', res.tokens.accessToken);
+            localStorage.setItem('focuslamp_refresh_token_v1', res.tokens.refreshToken);
+            setAccessToken(res.tokens.accessToken);
+            setRefreshToken(res.tokens.refreshToken);
+          } catch {
+            // Ignore storage errors
+          }
+          const userData: UserAppDataRecord = {
+            userId: res.user.id,
+            accountType: 'registered',
+            profile: res.user as unknown as UserProfile,
+            device: createDisconnectedRealDeviceState(),
+            sessions: [],
+            notifications: [],
+            conversations: [],
+            activeConversationId: '',
+            factsExploredIds: [],
+          };
+          setActiveAccount(userData);
+          const normalized = email.trim().toLowerCase();
+          setAllAccountEmails(authStorage.getAllKnownEmails());
+          return { ok: true, email: normalized };
+        }
+        if (getApiConfig().baseUrl || res.code === 'DUPLICATE_EMAIL' || res.code === 'INVALID_INPUT') {
+          if (res.code === 'DUPLICATE_EMAIL') {
+            return {
+              ok: false,
+              error:
+                selectedLanguage === 'id'
+                  ? 'Email ini sudah terdaftar pada akun lain.'
+                  : 'This email is already registered.',
+            };
+          }
+          return {
+            ok: false,
+            error:
+              selectedLanguage === 'id'
+                ? 'Data pendaftaran tidak valid.'
+                : 'Invalid registration details.',
+          };
+        }
+      }
+
       const res = await authStorage.registerAccount({
         name,
         email,
@@ -576,20 +806,36 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         };
       }
 
+      // Immediately authenticate newly registered user so they enter Pre-Home Onboarding
+      const authRes = await authStorage.authenticateWithCredentials({ email, password });
+      if (authRes.ok) {
+        setActiveAccount(authRes.userData);
+      }
       setAllAccountEmails(authStorage.getAllKnownEmails());
       return { ok: true, email: res.authRecord.email };
     },
     [selectedLanguage]
   );
 
-  const requestPasswordReset = useCallback((email: string): AuthTokenRecord => {
-    const tokenRec = authService.createResetToken(email);
-    setAuthTokens((prev) => ({
-      ...prev,
-      [tokenRec.token]: tokenRec,
-    }));
-    return tokenRec;
-  }, []);
+  const requestPasswordReset = useCallback(
+    async (email: string): Promise<{ ok: boolean; token?: string; error?: string }> => {
+      const apiConfigured = Boolean(getApiConfig().baseUrl) || !isAndroidApp();
+      if (apiConfigured) {
+        const res = await authApi.forgotPassword(email);
+        if (res.ok) return { ok: true };
+        if (getApiConfig().baseUrl) {
+          return { ok: false, error: res.error };
+        }
+      }
+      const tokenRec = authService.createResetToken(email);
+      setAuthTokens((prev) => ({
+        ...prev,
+        [tokenRec.token]: tokenRec,
+      }));
+      return { ok: true, token: tokenRec.token };
+    },
+    []
+  );
 
   const consumePasswordReset = useCallback(
     async (
@@ -599,6 +845,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       ok: boolean;
       reason?: 'not_found' | 'already_used' | 'expired' | 'not_registered';
     }> => {
+      const apiConfigured = Boolean(getApiConfig().baseUrl) || !isAndroidApp();
+      if (apiConfigured) {
+        const res = await authApi.resetPassword(token, newPassword);
+        if (res.ok) return { ok: true };
+        const code = res.code;
+        if (code === 'TOKEN_EXPIRED') return { ok: false, reason: 'expired' };
+        if (code === 'TOKEN_ALREADY_USED') return { ok: false, reason: 'already_used' };
+        if (code === 'TOKEN_NOT_FOUND') return { ok: false, reason: 'not_found' };
+        if (getApiConfig().baseUrl) return { ok: false, reason: 'not_found' };
+      }
+
       const record = authTokens[token];
       const validation = authService.validateToken(record);
       if (!validation.valid || record.kind !== 'reset_password') {
@@ -690,6 +947,44 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return matches[0].token;
   }, [authTokens, currentUser]);
 
+  const completePreHomeOnboarding = useCallback(() => {
+    mutateActiveAccount((acc) => ({
+      ...acc,
+      profile: {
+        ...acc.profile,
+        onboardingCompleted: true,
+        preHomeOnboardingCompleted: true,
+      },
+    }));
+    if (accessToken) {
+      void authApi
+        .updateOnboarding(accessToken, {
+          onboardingCompleted: true,
+          preHomeOnboardingCompleted: true,
+        })
+        .catch(() => {});
+    }
+  }, [accessToken, mutateActiveAccount]);
+
+  const completeInHomeTutorial = useCallback(() => {
+    mutateActiveAccount((acc) => ({
+      ...acc,
+      profile: {
+        ...acc.profile,
+        inHomeTutorialCompleted: true,
+        welcomeGreetingSeen: true,
+      },
+    }));
+    if (accessToken) {
+      void authApi
+        .updateOnboarding(accessToken, {
+          inHomeTutorialCompleted: true,
+          welcomeGreetingSeen: true,
+        })
+        .catch(() => {});
+    }
+  }, [accessToken, mutateActiveAccount]);
+
   const completeOnboarding = useCallback(
     (prefs: Partial<UserPreferences>) => {
       mutateActiveAccount((acc) => ({
@@ -697,14 +992,23 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         profile: {
           ...acc.profile,
           onboardingCompleted: true,
+          preHomeOnboardingCompleted: true,
           preferences: {
             ...acc.profile.preferences,
             ...prefs,
           },
         },
       }));
+      if (accessToken) {
+        void authApi
+          .updateOnboarding(accessToken, {
+            onboardingCompleted: true,
+            preHomeOnboardingCompleted: true,
+          })
+          .catch(() => {});
+      }
     },
-    [mutateActiveAccount]
+    [accessToken, mutateActiveAccount]
   );
 
   const markWelcomeGreetingSeen = useCallback(() => {
@@ -720,13 +1024,28 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     });
   }, [mutateActiveAccount]);
 
-  const logout = useCallback(() => {
+  const logout = useCallback(async () => {
+    if (accessToken) {
+      try {
+        await authApi.logout(accessToken);
+      } catch {
+        // Ignore logout errors; clear local state regardless.
+      }
+    }
+    try {
+      localStorage.removeItem('focuslamp_access_token_v1');
+      localStorage.removeItem('focuslamp_refresh_token_v1');
+    } catch {
+      // Ignore storage errors
+    }
+    setAccessToken('');
+    setRefreshToken('');
     authStorage.setSessionPointer(null);
     setActiveSession(null);
     setLastCompletedSession(null);
     setQueuedNotifications([]);
     setActiveAccount(null);
-  }, []);
+  }, [accessToken]);
 
   const updatePreferences = useCallback(
     (patch: Partial<UserPreferences>) => {
@@ -735,6 +1054,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
       mutateActiveAccount((acc) => {
         const nextPrefs = { ...acc.profile.preferences, ...patch };
+        nextPrefs.defaultFocusMinutes = clampDefaultFocusMinutesToDailyTarget(
+          nextPrefs.defaultFocusMinutes,
+          nextPrefs.dailyTargetMinutes
+        );
         const prunedNotifs = pruneNotificationsByRetention(
           acc.notifications,
           nextPrefs.notificationRetention
@@ -812,9 +1135,25 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         return false;
       }
 
+      const goalProgress = getDailyFocusGoalProgress(
+        activeAccount.sessions,
+        activeAccount.profile.preferences.dailyTargetMinutes
+      );
+      if (goalProgress.goalReached) {
+        return false;
+      }
+
+      const safeMins = clampDurationToRemainingGoal(
+        plannedMinutes,
+        goalProgress.remainingMinutes
+      );
+      if (safeMins < 1) {
+        return false;
+      }
+
       setLastCompletedSession(null);
       setQueuedNotifications([]);
-      const safeMins = Math.min(60, Math.max(1, Math.round(plannedMinutes)));
+      const maxAllowedSeconds = Math.min(safeMins * 60, goalProgress.remainingSeconds);
       const nowIso = new Date().toISOString();
 
       setActiveSession({
@@ -823,7 +1162,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         startedAtIso: nowIso,
         subjectTag: subjectTag.trim() || 'General Study',
         state: 'FOCUSING',
-        remainingSeconds: safeMins * 60,
+        remainingSeconds: maxAllowedSeconds,
         actualFocusSeconds: 0,
         awaySeconds: 0,
         awayEvents: 0,
@@ -1133,12 +1472,140 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const device = activeAccount?.device ?? createDisconnectedRealDeviceState();
 
+  const applyRemoteDevice = useCallback(
+    (remote: RemoteDevice) => {
+      mutateActiveAccount((acc) => ({
+        ...acc,
+        device: {
+          ...acc.device,
+          deviceId: remote.hardware_id,
+          remoteDeviceId: remote.id,
+          deviceName: remote.device_name,
+          firmwareVersion: remote.firmware_version,
+          connected: remote.connected,
+          connectionStatus: remote.connected
+            ? 'Connected'
+            : 'Disconnected',
+          connectionType: remote.connected ? 'Hardware Companion' : 'Offline',
+          signalStrengthDbm: remote.signal_strength_dbm,
+          lampOn: remote.lamp_on,
+          lampBrightness: remote.lamp_brightness,
+          lampColorTempK: remote.lamp_color_temp_k,
+          phoneDocked: remote.phone_docked,
+          userPresent: remote.user_present,
+          ambientLightLux: remote.ambient_light_lux,
+          dndActive: remote.dnd_active,
+          wifiConnected: remote.wifi_connected,
+          syncFailed: false,
+          lastSyncAt: remote.last_sync_at ?? '',
+        },
+      }));
+    },
+    [mutateActiveAccount]
+  );
+
+  const pairDevice = useCallback(
+    async (payload: {
+      hardwareId: string;
+      deviceName: string;
+      setupId: string;
+      pairingToken: string;
+    }): Promise<{ ok: boolean; error?: string }> => {
+      if (!accessToken) {
+        return {
+          ok: false,
+          error:
+            language === 'id'
+              ? 'Masuk ke akun atau aktifkan backend sebelum memasangkan perangkat.'
+              : 'Sign in or enable the backend before pairing a device.',
+        };
+      }
+
+      const res = await deviceApi.pair(accessToken, {
+        hardware_id: payload.hardwareId,
+        device_name: payload.deviceName,
+        firmware_version: '',
+        setup_id: payload.setupId,
+        pairing_token: payload.pairingToken,
+      });
+      if (!res.ok || !res.data) return { ok: false, error: res.error };
+
+      applyRemoteDevice(res.data);
+      mutateActiveAccount((acc) => ({
+        ...acc,
+        notifications: appendUniqueNotification(acc.notifications, {
+          id: `notif-dev-pair-${Date.now()}`,
+          eventId: `evt-dev-pair-${payload.hardwareId}-${Date.now()}`,
+          category: 'Device',
+          titleEn: `${payload.deviceName} paired`,
+          titleId: `${payload.deviceName} dipasangkan`,
+          messageEn: `Device ${payload.hardwareId} has been registered to your account.`,
+          messageId: `Perangkat ${payload.hardwareId} telah didaftarkan ke akun Anda.`,
+          timestampIso: new Date().toISOString(),
+          read: false,
+          groupKey: 'device_events',
+        }),
+      }));
+      return { ok: true };
+    },
+    [accessToken, applyRemoteDevice, language]
+  );
+
+  const unpairDevice = useCallback(async (): Promise<{ ok: boolean; error?: string }> => {
+    if (!device.deviceId) return { ok: true };
+    if (!accessToken) {
+      mutateActiveAccount((acc) => ({
+        ...acc,
+        device: createDisconnectedRealDeviceState(),
+      }));
+      return { ok: true };
+    }
+
+    const remoteId = activeAccount?.device.remoteDeviceId;
+    if (!remoteId) return { ok: true };
+
+    const res = await deviceApi.unpair(accessToken, remoteId);
+    if (!res.ok) return { ok: false, error: res.error };
+
+    mutateActiveAccount((acc) => ({
+      ...acc,
+      device: createDisconnectedRealDeviceState(),
+      notifications: appendUniqueNotification(acc.notifications, {
+        id: `notif-dev-unpair-${Date.now()}`,
+        eventId: `evt-dev-unpair-${Date.now()}`,
+        category: 'Device',
+        titleEn: 'Device removed',
+        titleId: 'Perangkat dihapus',
+        messageEn: 'FocusLamp hardware has been unpaired from your account.',
+        messageId: 'Perangkat FocusLamp telah dilepas dari akun Anda.',
+        timestampIso: new Date().toISOString(),
+        read: false,
+        groupKey: 'device_events',
+      }),
+    }));
+    return { ok: true };
+  }, [accessToken, activeAccount?.device.deviceId, device.deviceId, mutateActiveAccount]);
+
+  React.useEffect(() => {
+    if (!accessToken) return;
+    let cancelled = false;
+    void deviceApi.list(accessToken).then((res) => {
+      if (cancelled || !res.ok || !res.data?.length) return;
+      applyRemoteDevice(res.data[0]);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [accessToken, applyRemoteDevice]);
+
   const value: AppContextValue = {
     currentUser,
     allAccountEmails,
     loginWithEmail,
     registerUser,
     completeOnboarding,
+    completePreHomeOnboarding,
+    completeInHomeTutorial,
     markWelcomeGreetingSeen,
     logout,
     rememberedEmail,
@@ -1156,6 +1623,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     updatePreferences,
     updateProfileInfo,
     device,
+    pairDevice,
+    unpairDevice,
     activeSession,
     lastCompletedSession,
     startFocusSession,

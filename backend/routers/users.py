@@ -86,6 +86,10 @@ async def update_preferences(
     data = payload.model_dump(exclude_unset=True)
     if "onboarding_completed" in data:
         user.onboarding_completed = bool(data.pop("onboarding_completed"))
+    if "pre_home_onboarding_completed" in data:
+        user.pre_home_onboarding_completed = bool(data.pop("pre_home_onboarding_completed"))
+    if "in_home_tutorial_completed" in data:
+        user.in_home_tutorial_completed = bool(data.pop("in_home_tutorial_completed"))
 
     for key, val in data.items():
         setattr(user.preferences, key, val)

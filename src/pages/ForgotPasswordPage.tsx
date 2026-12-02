@@ -12,9 +12,10 @@ export const ForgotPasswordPage: React.FC = () => {
   const { copy, language, requestPasswordReset } = useApp();
   const [email, setEmail] = useState('');
   const [error, setError] = useState('');
-  const [generatedToken, setGeneratedToken] = useState<string | null>(null);
+  const [status, setStatus] = useState<'idle' | 'sent-with-token' | 'sent-via-email'>('idle');
+  const [token, setToken] = useState<string | null>(null);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const err = validateEmailAddress(email, [], language);
     if (err) {
@@ -22,8 +23,22 @@ export const ForgotPasswordPage: React.FC = () => {
       return;
     }
     setError('');
-    const record = requestPasswordReset(email);
-    setGeneratedToken(record.token);
+    const res = await requestPasswordReset(email);
+    if (!res.ok) {
+      setError(
+        res.error ??
+          (language === 'id'
+            ? 'Gagal mengirim permintaan pemulihan.'
+            : 'Failed to send reset request.')
+      );
+      return;
+    }
+    if (res.token) {
+      setToken(res.token);
+      setStatus('sent-with-token');
+    } else {
+      setStatus('sent-via-email');
+    }
   };
 
   return (
@@ -33,7 +48,7 @@ export const ForgotPasswordPage: React.FC = () => {
       <main className="mx-auto max-w-md px-4 py-12 sm:px-6">
         <div className="fl-panel rounded-[28px] p-6 sm:p-8">
           <AnimatePresence mode="wait" initial={false}>
-            {generatedToken ? (
+            {status === 'sent-with-token' || status === 'sent-via-email' ? (
               <motion.div
                 key="sent"
                 initial={{ opacity: 0, y: 6 }}
@@ -50,22 +65,39 @@ export const ForgotPasswordPage: React.FC = () => {
                   {copy.auth.resetSentBody}
                 </p>
 
-                <div className="fl-card-soft p-3.5 text-xs">
-                  <p className="font-medium text-[var(--fl-muted)]">
-                    {language === 'id'
-                      ? 'Tautan Reset (berlaku 30 menit, 1x pakai):'
-                      : 'Password Reset Link (30m expiry, single-use):'}
-                  </p>
-                  <Link
-                    to={`/reset-password?token=${encodeURIComponent(generatedToken)}`}
-                    className="mt-1.5 inline-flex items-center gap-1.5 font-semibold text-[var(--fl-primary)] hover:underline"
-                  >
-                    <KeyRound className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
-                    <span>
-                      {language === 'id' ? 'Buka Halaman Reset Kata Sandi' : 'Open Password Reset Screen'}
-                    </span>
-                  </Link>
-                </div>
+                {status === 'sent-with-token' && token && (
+                  <div className="fl-card-soft p-3.5 text-xs">
+                    <p className="font-medium text-[var(--fl-muted)]">
+                      {language === 'id'
+                        ? 'Tautan Reset (berlaku 30 menit, 1x pakai):'
+                        : 'Password Reset Link (30m expiry, single-use):'}
+                    </p>
+                    <Link
+                      to={`/reset-password?token=${encodeURIComponent(token)}`}
+                      className="mt-1.5 inline-flex items-center gap-1.5 font-semibold text-[var(--fl-primary)] hover:underline"
+                    >
+                      <KeyRound className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
+                      <span>
+                        {language === 'id' ? 'Buka Halaman Reset Kata Sandi' : 'Open Password Reset Screen'}
+                      </span>
+                    </Link>
+                  </div>
+                )}
+
+                {status === 'sent-via-email' && (
+                  <div className="fl-card-soft p-3.5 text-[var(--fl-muted)] text-xs text-center lg:text-left">
+                    <p className="font-medium">
+                      {language === 'id'
+                        ? 'Periksa kotak masuk email Anda.'
+                        : 'Check your email inbox.'}
+                    </p>
+                    <p className="mt-1">
+                      {language === 'id'
+                        ? 'Jika akun terdaftar, tautan pengaturan ulang kata sandi telah dikirim.'
+                        : 'If an account exists, a password reset link has been sent.'}
+                    </p>
+                  </div>
+                )}
 
                 <Link to="/login" className="fl-btn-secondary w-full lg:w-auto">
                   <span className="fl-lang">{copy.auth.backToLogin}</span>

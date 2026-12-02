@@ -45,6 +45,8 @@ def _to_user_response(user: User) -> UserProfileResponse:
         avatar_url=user.avatar_url,
         email_verified=user.email_verified,
         onboarding_completed=user.onboarding_completed,
+        pre_home_onboarding_completed=user.pre_home_onboarding_completed,
+        in_home_tutorial_completed=user.in_home_tutorial_completed,
         welcome_greeting_seen=user.welcome_greeting_seen,
         created_at=user.created_at,
         preferences=UserPreferencesSchema(

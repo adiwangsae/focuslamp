@@ -179,10 +179,42 @@ export const aiService = {
       };
 
       if (!response.ok || !payload.ok || !payload.reply) {
+        const code = payload.code ?? `HTTP_${response.status}`;
+        const fallbackError = (() => {
+          if (code === 'AI_AUTH_ERROR' || response.status === 401 || response.status === 403) {
+            return ctx.language === 'id'
+              ? 'Autentikasi layanan AI gagal. Periksa konfigurasi kunci API pada server.'
+              : 'AI service authentication failed. Please check the server API key configuration.';
+          }
+          if (code === 'AI_MODEL_NOT_FOUND' || response.status === 404) {
+            return ctx.language === 'id'
+              ? 'Endpoint atau model AI tidak ditemukan pada server.'
+              : 'AI endpoint or model was not found on the server.';
+          }
+          if (code === 'AI_RATE_LIMITED' || response.status === 429) {
+            return ctx.language === 'id'
+              ? 'Batas permintaan atau kuota AI tercapai. Silakan coba lagi nanti.'
+              : 'AI rate limit or quota reached. Please try again later.';
+          }
+          if (code === 'AI_TIMEOUT' || response.status === 504) {
+            return ctx.language === 'id'
+              ? 'Permintaan ke layanan AI melebihi batas waktu.'
+              : 'Request to AI service timed out.';
+          }
+          if (code === 'AI_EMPTY_RESPONSE' || response.status === 502) {
+            return ctx.language === 'id'
+              ? 'Layanan AI mengembalikan respons kosong. Silakan coba lagi.'
+              : 'AI service returned an empty response. Please try again.';
+          }
+          return ctx.language === 'id'
+            ? 'Layanan AI sedang mengalami gangguan. Silakan coba lagi.'
+            : 'AI service is experiencing an issue. Please try again.';
+        })();
+
         return {
           ok: false,
-          errorCode: payload.code ?? `HTTP_${response.status}`,
-          error: payload.error ?? 'AI service temporarily unavailable.',
+          errorCode: code,
+          error: payload.error ?? fallbackError,
         };
       }
 
@@ -194,7 +226,10 @@ export const aiService = {
       return {
         ok: false,
         errorCode: 'NETWORK_ERROR',
-        error: err instanceof Error ? err.message : 'Unable to reach AI service.',
+        error:
+          ctx.language === 'id'
+            ? 'Gagal terhubung ke server AI. Periksa koneksi internet Anda atau URL backend.'
+            : 'Unable to connect to the AI server. Please check your internet connection or backend URL.',
       };
     }
   },

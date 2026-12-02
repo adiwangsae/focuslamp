@@ -70,8 +70,10 @@ export const sessionService = {
       avatarUrl: '',
       joinedAt: toLocalDateString(new Date()),
       createdAtIso: nowIso,
-      onboardingCompleted: true,
+      onboardingCompleted: false,
       welcomeGreetingSeen: false,
+      preHomeOnboardingCompleted: false,
+      inHomeTutorialCompleted: false,
       preferences: {
         language,
         theme: 'light',

@@ -75,7 +75,7 @@ export const PasswordResetPage: React.FC = () => {
                 <CheckCircle2 className="h-6 w-6" strokeWidth={1.6} aria-hidden="true" />
               </div>
               <h1 className="fl-type-page">
-                {language === 'id' ? 'Kata sandi diperbarui' : 'Password updated'}
+                {language === 'id' ? 'Kata Sandi Berhasil Diperbarui' : 'Password Successfully Updated'}
               </h1>
               <p className="fl-type-support text-[var(--fl-muted)]">
                 {language === 'id'

@@ -19,6 +19,10 @@ import { StatusBadge } from '../components/common/StatePrimitives';
 import { useApp } from '../contexts/AppContext';
 import { SessionStatus } from '../types';
 import { FL_EASE_STANDARD } from '../utils/motion';
+import {
+  clampDurationToRemainingGoal,
+  getDailyFocusGoalProgress,
+} from '../utils/focusGoal';
 
 const PRESET_DURATIONS = [15, 25, 30, 45];
 
@@ -35,6 +39,7 @@ export const FocusPage: React.FC = () => {
     copy,
     language,
     device,
+    sessions,
     activeSession,
     lastCompletedSession,
     startFocusSession,
@@ -47,10 +52,16 @@ export const FocusPage: React.FC = () => {
   } = useApp();
 
   const navigate = useNavigate();
-
-  const [plannedMinutes, setPlannedMinutes] = useState<number>(
-    currentUser?.preferences.defaultFocusMinutes ?? 25
+  const goalProgress = getDailyFocusGoalProgress(
+    sessions,
+    currentUser?.preferences.dailyTargetMinutes ?? 60
   );
+  const maxAllowedMinutes = goalProgress.remainingMinutes;
+
+  const [plannedMinutes, setPlannedMinutes] = useState<number>(() => {
+    const def = currentUser?.preferences.defaultFocusMinutes ?? 25;
+    return maxAllowedMinutes >= 1 ? clampDurationToRemainingGoal(def, maxAllowedMinutes) : 1;
+  });
   const [subjectTag, setSubjectTag] = useState('');
   const [setupError, setSetupError] = useState('');
   const [reflectionInput, setReflectionInput] = useState('');
@@ -99,14 +110,32 @@ export const FocusPage: React.FC = () => {
           Abandoned: 'Abandoned',
         };
 
+  useEffect(() => {
+    if (maxAllowedMinutes >= 1 && plannedMinutes > maxAllowedMinutes) {
+      setPlannedMinutes(maxAllowedMinutes);
+    }
+  }, [maxAllowedMinutes, plannedMinutes]);
+
   const handleStart = (e: React.FormEvent) => {
     e.preventDefault();
+    if (goalProgress.goalReached) {
+      setSetupError(
+        language === 'id'
+          ? 'Target fokus harian Anda sudah tercapai hari ini.'
+          : 'Your daily focus goal has already been reached today.'
+      );
+      return;
+    }
     if (device.connected && !device.phoneDocked) {
       setSetupError(copy.focus.dockRequiredWarning);
       return;
     }
-    if (plannedMinutes < 1 || plannedMinutes > 60) {
-      setSetupError(copy.focus.durationRangeNote);
+    if (!Number.isFinite(plannedMinutes) || plannedMinutes < 1 || plannedMinutes > maxAllowedMinutes) {
+      setSetupError(
+        language === 'id'
+          ? `Durasi harus antara 1 hingga ${maxAllowedMinutes} menit sesuai sisa target harian Anda.`
+          : `Duration must be between 1 and ${maxAllowedMinutes} minutes based on your remaining daily goal.`
+      );
       return;
     }
     setSetupError('');
@@ -137,7 +166,7 @@ export const FocusPage: React.FC = () => {
         stroke: '#DC2626',
       },
       RECONNECTING: {
-        text: language === 'id' ? 'MENYAMBUNG ULANG BLE' : 'RECONNECTING',
+        text: language === 'id' ? 'MENYAMBUNG ULANG WI-FI' : 'RECONNECTING',
         toneClass: 'bg-[var(--fl-soft-blue)] text-[var(--fl-primary)]',
         stroke: 'var(--fl-primary)',
       },
@@ -435,17 +464,17 @@ export const FocusPage: React.FC = () => {
   }
 
   // VIEW A: FOCUS SETUP
+  const canStartSession = !goalProgress.goalReached && (!device.connected || device.phoneDocked);
+
   return (
-    <StaggerGrid className="mx-auto max-w-3xl space-y-8">
-      <StaggerItem className="flex flex-col items-center justify-between gap-3 text-center lg:flex-row lg:items-center lg:text-left">
+    <StaggerGrid className="mx-auto flex w-full max-w-3xl flex-col gap-3.5 pb-2 sm:gap-5">
+      <StaggerItem className="flex flex-col items-center justify-between gap-2 text-center lg:flex-row lg:items-center lg:text-left">
         <div>
           <h1 className="fl-type-page">{copy.focus.setupTitle}</h1>
-          <p className="fl-type-support mt-1 text-[var(--fl-muted)]">
-            {!device.connected
-              ? language === 'id'
-                ? 'Pilih durasi blok belajar dan topik opsional untuk memulai sesi fokus Anda.'
-                : 'Choose a study block duration and an optional topic to start your focus session.'
-              : copy.focus.setupSubtitle}
+          <p className="fl-type-support mt-0.5 text-[var(--fl-muted)]">
+            {language === 'id'
+              ? `Progres hari ini: ${goalProgress.completedFocusMinutes}/${goalProgress.dailyTargetMinutes} menit · Sisa target: ${maxAllowedMinutes} menit`
+              : `Today's progress: ${goalProgress.completedFocusMinutes}/${goalProgress.dailyTargetMinutes} min · Remaining: ${maxAllowedMinutes} min`}
           </p>
         </div>
         {!device.connected ? (
@@ -462,37 +491,76 @@ export const FocusPage: React.FC = () => {
       <StaggerItem>
         <form
           onSubmit={handleStart}
-          className="fl-panel relative overflow-hidden space-y-6 p-6 sm:p-8"
+          className="fl-panel relative overflow-hidden space-y-3.5 p-4 sm:space-y-4 sm:p-6"
         >
           <div
             aria-hidden="true"
-            className="pointer-events-none -top-24 -right-24 absolute h-64 w-64 rounded-full bg-[radial-gradient(circle,rgba(36,84,255,0.1)_0%,transparent_72%)] blur-lg dark:bg-[radial-gradient(circle,rgba(93,135,255,0.14)_0%,transparent_72%)]"
+            className="pointer-events-none -top-24 -right-24 absolute h-56 w-56 rounded-full bg-[radial-gradient(circle,rgba(36,84,255,0.1)_0%,transparent_72%)] blur-lg dark:bg-[radial-gradient(circle,rgba(93,135,255,0.14)_0%,transparent_72%)]"
           />
+
+          {goalProgress.goalReached && (
+            <div
+              role="status"
+              data-testid="daily-goal-reached-banner"
+              className="relative flex flex-col items-center justify-between gap-2 rounded-2xl border border-[var(--fl-sage-border)] bg-[var(--fl-sage-soft)] p-3.5 text-center sm:flex-row sm:text-left"
+            >
+              <div className="flex items-center gap-2.5 text-[var(--fl-sage)]">
+                <CheckCircle2 className="h-5 w-5 shrink-0" strokeWidth={1.6} aria-hidden="true" />
+                <div>
+                  <p className="fl-type-support font-semibold text-[var(--fl-text)]">
+                    {language === 'id'
+                      ? 'Target fokus harian tercapai!'
+                      : 'Daily focus goal reached!'}
+                  </p>
+                  <p className="fl-type-label text-[var(--fl-muted)]">
+                    {language === 'id'
+                      ? `Anda telah menyelesaikan ${goalProgress.completedFocusMinutes} dari ${goalProgress.dailyTargetMinutes} menit hari ini. Sesi baru dapat dimulai besok.`
+                      : `You completed ${goalProgress.completedFocusMinutes} of ${goalProgress.dailyTargetMinutes} minutes today. New sessions unlock tomorrow.`}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => navigate('/dashboard')}
+                className="fl-btn-secondary !min-h-[36px] shrink-0 !px-3.5 !text-xs"
+              >
+                <span className="fl-lang">{language === 'id' ? 'Lihat Statistik' : 'View Stats'}</span>
+              </button>
+            </div>
+          )}
+
           {/* Duration Selector */}
           <div className="relative">
             <label className="fl-type-card block text-center lg:text-left">
               {copy.focus.durationLabel}
             </label>
-            <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
-              {PRESET_DURATIONS.map((mins) => (
-                <button
-                  key={mins}
-                  type="button"
-                  onClick={() => setPlannedMinutes(mins)}
-                  className={`fl-btn fl-type-btn min-h-[46px] rounded-full border py-2.5 tabular-nums ${
-                    plannedMinutes === mins
-                      ? 'border-[#1B42CC] bg-gradient-to-br from-[#2454FF] via-[#1B42CC] to-[#0F2557] text-white shadow-[0_8px_20px_-6px_rgba(36,84,255,0.42)] dark:border-[#8BA8FF] dark:from-[#8BA8FF] dark:via-[#5D87FF] dark:to-[#2954D6] dark:text-[#0B1222]'
-                      : 'border-[var(--fl-border)] bg-[var(--fl-bg)]/90 text-[var(--fl-text)] hover:bg-[var(--fl-soft-blue)]'
-                  }`}
-                >
-                  <span className="fl-lang">
-                    {mins} {language === 'id' ? 'menit' : 'min'}
-                  </span>
-                </button>
-              ))}
+            <div className="mt-2 grid grid-cols-4 gap-2">
+              {PRESET_DURATIONS.map((mins) => {
+                const disabled = goalProgress.goalReached || mins > maxAllowedMinutes;
+                return (
+                  <button
+                    key={mins}
+                    type="button"
+                    disabled={disabled}
+                    onClick={() => {
+                      setPlannedMinutes(mins);
+                      setSetupError('');
+                    }}
+                    className={`fl-btn fl-type-btn min-h-[40px] rounded-full border py-1.5 text-xs sm:text-sm tabular-nums disabled:cursor-not-allowed disabled:opacity-40 ${
+                      plannedMinutes === mins && !disabled
+                        ? 'border-[#1B42CC] bg-gradient-to-br from-[#2454FF] via-[#1B42CC] to-[#0F2557] text-white shadow-[0_8px_20px_-6px_rgba(36,84,255,0.42)] dark:border-[#8BA8FF] dark:from-[#8BA8FF] dark:via-[#5D87FF] dark:to-[#2954D6] dark:text-[#0B1222]'
+                        : 'border-[var(--fl-border)] bg-[var(--fl-bg)]/90 text-[var(--fl-text)] hover:bg-[var(--fl-soft-blue)]'
+                    }`}
+                  >
+                    <span className="fl-lang">
+                      {mins} {language === 'id' ? 'mnt' : 'min'}
+                    </span>
+                  </button>
+                );
+              })}
             </div>
 
-            <div className="mt-4 flex flex-wrap items-center justify-center gap-3 text-center lg:justify-start lg:text-left">
+            <div className="mt-2.5 flex flex-wrap items-center justify-center gap-2.5 text-center lg:justify-start lg:text-left">
               <label
                 htmlFor="custom-duration"
                 className="fl-type-label text-[var(--fl-muted)]"
@@ -503,13 +571,32 @@ export const FocusPage: React.FC = () => {
                 id="custom-duration"
                 type="number"
                 min={1}
-                max={60}
+                max={Math.max(1, maxAllowedMinutes)}
+                disabled={goalProgress.goalReached}
                 value={plannedMinutes}
-                onChange={(e) => setPlannedMinutes(Number(e.target.value))}
-                className="fl-input fl-type-body w-24 border border-[var(--fl-border)] bg-[var(--fl-bg)] px-3 py-1.5 text-center text-[var(--fl-text)] tabular-nums lg:text-left"
+                onChange={(e) => {
+                  const val = Number(e.target.value);
+                  setPlannedMinutes(val);
+                  if (!goalProgress.goalReached && val > maxAllowedMinutes) {
+                    setSetupError(
+                      language === 'id'
+                        ? `Maksimal ${maxAllowedMinutes} menit sesuai sisa target harian Anda.`
+                        : `Maximum ${maxAllowedMinutes} minutes based on your remaining daily goal.`
+                    );
+                  } else {
+                    setSetupError('');
+                  }
+                }}
+                className="fl-input fl-type-body w-20 border border-[var(--fl-border)] bg-[var(--fl-bg)] px-2.5 py-1 text-center text-[var(--fl-text)] tabular-nums disabled:opacity-50 lg:text-left"
               />
-              <span className="fl-lang fl-type-support text-[var(--fl-muted)]">
-                {copy.focus.durationRangeNote}
+              <span className="fl-lang fl-type-label text-[var(--fl-muted)]">
+                {goalProgress.goalReached
+                  ? language === 'id'
+                    ? 'Target harian tercapai'
+                    : 'Daily goal reached'
+                  : language === 'id'
+                    ? `Maks ${maxAllowedMinutes} menit (sisa target harian)`
+                    : `Max ${maxAllowedMinutes} min (remaining daily goal)`}
               </span>
             </div>
           </div>
@@ -525,37 +612,36 @@ export const FocusPage: React.FC = () => {
               value={subjectTag}
               onChange={(e) => setSubjectTag(e.target.value)}
               placeholder={copy.focus.subjectPlaceholder}
-              className="fl-input fl-type-body mt-2 w-full border border-[var(--fl-border)] bg-[var(--fl-bg)] px-3.5 py-2.5 text-[var(--fl-text)]"
+              className="fl-input fl-type-body mt-1.5 w-full border border-[var(--fl-border)] bg-[var(--fl-bg)] px-3.5 py-2 text-[var(--fl-text)]"
             />
           </div>
 
-          {/* Device Readiness or Software Timer Notice */}
+          {/* Compact Device Readiness or Software Timer Notice */}
           {!device.connected ? (
             <div
               data-testid="focus-software-mode-card"
-              className="fl-card-sage p-4 text-center sm:p-5 lg:text-left"
+              className="fl-card-sage flex flex-col gap-1 p-3 text-center sm:p-3.5 lg:text-left"
             >
-              <div className="flex flex-col items-center justify-between gap-2 lg:flex-row">
-                <h2 className="fl-type-card">
+              <div className="flex flex-wrap items-center justify-center gap-2 lg:justify-between">
+                <h2 className="fl-type-support font-semibold text-[var(--fl-text)]">
                   {language === 'id' ? 'Timer Perangkat Lunak' : 'Software Study Timer'}
                 </h2>
                 <span className="fl-type-label text-[var(--fl-muted)]">
-                  {language === 'id' ? 'Belum ada perangkat terhubung' : 'No device connected'}
+                  {language === 'id' ? 'Tanpa perangkat terhubung' : 'No device connected'}
                 </span>
               </div>
-              <p className="fl-type-support mt-2 text-[var(--fl-muted)]">
+              <p className="fl-type-label text-[var(--fl-muted)]">
                 {language === 'id'
-                  ? 'Tidak ada perangkat FocusLamp FL-01 yang terhubung. Sesi Anda berjalan menggunakan timer belajar mandiri dan tersimpan langsung ke riwayat akun Anda.'
-                  : 'No FocusLamp FL-01 hardware is connected. Your session runs as a standalone study timer and logs directly to your account history.'}
+                  ? 'Sesi berjalan sebagai timer belajar mandiri dan tersimpan langsung ke riwayat akun Anda.'
+                  : 'Runs as a standalone study timer and logs directly to your account history.'}
               </p>
             </div>
           ) : (
-            <div className="fl-card-soft p-5 text-center sm:p-6 lg:text-left">
-              <h2 className="fl-type-card">{copy.focus.deviceReadiness}</h2>
-              <div className="fl-type-support mt-3 grid grid-cols-1 gap-3 lg:grid-cols-3">
-                <div className="flex items-center justify-center gap-2 lg:justify-start">
+            <div className="fl-card-soft p-3 text-center sm:p-3.5 lg:text-left">
+              <div className="fl-type-label flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 lg:justify-start">
+                <div className="flex items-center gap-1.5">
                   <Wifi
-                    className={`h-4 w-4 ${device.connected ? 'text-[var(--fl-sage)]' : 'text-[#D99B38]'}`}
+                    className={`h-3.5 w-3.5 ${device.connected ? 'text-[var(--fl-sage)]' : 'text-[#D99B38]'}`}
                     strokeWidth={1.6}
                     aria-hidden="true"
                   />
@@ -566,9 +652,9 @@ export const FocusPage: React.FC = () => {
                     </strong>
                   </span>
                 </div>
-                <div className="flex items-center justify-center gap-2 lg:justify-start">
+                <div className="flex items-center gap-1.5">
                   <Smartphone
-                    className={`h-4 w-4 ${device.phoneDocked ? 'text-[var(--fl-sage)]' : 'text-red-600'}`}
+                    className={`h-3.5 w-3.5 ${device.phoneDocked ? 'text-[var(--fl-sage)]' : 'text-red-600'}`}
                     strokeWidth={1.6}
                     aria-hidden="true"
                   />
@@ -579,12 +665,12 @@ export const FocusPage: React.FC = () => {
                     </strong>
                   </span>
                 </div>
-                <div className="flex items-center justify-center gap-2 lg:justify-start">
-                  <CheckCircle2 className="h-4 w-4 text-[var(--fl-primary)]" strokeWidth={1.5} aria-hidden="true" />
+                <div className="flex items-center gap-1.5">
+                  <CheckCircle2 className="h-3.5 w-3.5 text-[var(--fl-primary)]" strokeWidth={1.5} aria-hidden="true" />
                   <span>
-                    {language === 'id' ? 'Mode Fokus DND: ' : 'DND Focus Mode: '}
+                    {language === 'id' ? 'DND: ' : 'DND: '}
                     <strong className="font-semibold">
-                      {language === 'id' ? 'Siap saat mulai' : 'Ready on start'}
+                      {language === 'id' ? 'Siap' : 'Ready'}
                     </strong>
                   </span>
                 </div>
@@ -598,12 +684,10 @@ export const FocusPage: React.FC = () => {
                     animate={{ opacity: 1, y: 0 }}
                     exit={{ opacity: 0, y: -4 }}
                     transition={{ duration: 0.18, ease: FL_EASE_STANDARD }}
-                    className="fl-type-support mt-4 flex flex-col items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-center text-amber-900 lg:flex-row lg:text-left dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200"
+                    className="fl-type-label mt-2 flex items-center justify-center gap-2 rounded-xl border border-amber-200 bg-amber-50 p-2 text-amber-900 lg:justify-start dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200"
                   >
-                    <div className="flex flex-col items-center gap-2 lg:flex-row lg:items-start">
-                      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.5} aria-hidden="true" />
-                      <span>{copy.focus.dockRequiredWarning}</span>
-                    </div>
+                    <AlertTriangle className="h-3.5 w-3.5 shrink-0" strokeWidth={1.5} aria-hidden="true" />
+                    <span>{copy.focus.dockRequiredWarning}</span>
                   </motion.div>
                 )}
               </AnimatePresence>
@@ -615,11 +699,11 @@ export const FocusPage: React.FC = () => {
             className="fl-type-support text-center font-semibold text-red-600 lg:text-left dark:text-red-400"
           />
 
-          <div className="flex items-center justify-center gap-3 lg:justify-end">
+          <div className="flex items-center justify-center pt-0.5 lg:justify-end">
             <button
               type="submit"
-              disabled={device.connected ? !device.phoneDocked : false}
-              className="fl-btn-primary !min-h-[48px] !px-7 disabled:cursor-not-allowed disabled:opacity-45"
+              disabled={!canStartSession}
+              className="fl-btn-primary w-full !min-h-[46px] !px-7 sm:w-auto disabled:cursor-not-allowed disabled:opacity-45"
             >
               <span className="fl-lang">{copy.focus.startFocus}</span>
             </button>

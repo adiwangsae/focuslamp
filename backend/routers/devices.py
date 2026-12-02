@@ -6,7 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import Settings, get_settings
 from app.database import get_db
-from app.security import get_current_user
+from app.security import get_current_user, hash_token
 from models.db_models import Device, DeviceTelemetry, User
 from schemas.models import (
     DeviceCommandRequest,
@@ -57,6 +57,19 @@ async def pair_device(
     current_user: Annotated[User, Depends(get_current_user)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> DeviceResponse:
+    pairing_token_hash = (
+        hash_token(payload.pairing_token)
+        if payload.pairing_token is not None
+        else None
+    )
+    if payload.setup_id is not None:
+        payload.setup_id = payload.setup_id.strip()
+        if not payload.setup_id:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Setup ID is invalid.",
+            )
+
     existing_res = await db.execute(select(Device).where(Device.hardware_id == payload.hardware_id))
     existing = existing_res.scalar_one_or_none()
     if existing is not None:
@@ -67,6 +80,8 @@ async def pair_device(
             )
         existing.device_name = payload.device_name
         existing.firmware_version = payload.firmware_version
+        existing.setup_id = payload.setup_id
+        existing.pairing_token_hash = pairing_token_hash
         await db.commit()
         await db.refresh(existing)
         return _to_device_response(existing)
@@ -76,6 +91,8 @@ async def pair_device(
         hardware_id=payload.hardware_id,
         device_name=payload.device_name,
         firmware_version=payload.firmware_version,
+        setup_id=payload.setup_id,
+        pairing_token_hash=pairing_token_hash,
         connected=False,
         connection_status="Disconnected",
     )

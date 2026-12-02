@@ -19,6 +19,7 @@ import { useApp } from '../contexts/AppContext';
 import { toLocalDateString } from '../utils/gamification';
 import { generateDeterministicInsights } from '../utils/analytics';
 import { FL_EASE_STANDARD } from '../utils/motion';
+import { HomeTutorialOverlay } from '../components/onboarding/HomeTutorialOverlay';
 
 function getTimeBasedGreeting(firstName: string, language: 'en' | 'id'): string {
   const hour = new Date().getHours();
@@ -97,7 +98,9 @@ export const HomePage: React.FC = () => {
     : null;
 
   return (
-    <StaggerGrid className="space-y-8">
+    <>
+      <HomeTutorialOverlay />
+      <StaggerGrid className="space-y-8">
       {/* Page Header */}
       <StaggerItem className="flex flex-col items-center justify-between gap-4 text-center lg:flex-row lg:items-end lg:text-left">
         <div>
@@ -116,7 +119,7 @@ export const HomePage: React.FC = () => {
             </p>
           )}
         </div>
-        <Link to="/focus" className="fl-btn-primary shrink-0">
+        <Link to="/focus" data-tutorial-target="home-start-focus" className="fl-btn-primary shrink-0">
           <Play className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
           <span>
             {activeSession ? copy.home.resumeSession : copy.home.startSession}
@@ -127,7 +130,7 @@ export const HomePage: React.FC = () => {
       {/* Top Row: Dominant Deep Navy Progress Hero Card + Hardware Status Card */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         <StaggerItem className="lg:col-span-7">
-          <section className="fl-card-primary relative flex h-full flex-col justify-between overflow-hidden p-6 sm:p-7">
+          <section data-tutorial-target="home-hero" className="fl-card-primary relative flex h-full flex-col justify-between overflow-hidden p-6 sm:p-7">
             <div
               aria-hidden="true"
               className="pointer-events-none absolute -right-12 -top-12 h-52 w-52 rounded-full bg-[radial-gradient(circle,rgba(93,135,255,0.34)_0%,transparent_70%)] blur-xl"
@@ -209,6 +212,7 @@ export const HomePage: React.FC = () => {
         <StaggerItem className="lg:col-span-5">
           <section
             data-testid="home-device-card"
+            data-tutorial-target="home-device"
             className="fl-card flex h-full flex-col justify-between p-6 sm:p-7"
           >
             <div>
@@ -429,7 +433,7 @@ export const HomePage: React.FC = () => {
 
         {/* FocusMate AI Concise Insight — Calm Sage Green Card */}
         <StaggerItem className="lg:col-span-6">
-          <section className="fl-card-sage flex h-full flex-col justify-between p-6 sm:p-7">
+          <section data-tutorial-target="home-focusmate" className="fl-card-sage flex h-full flex-col justify-between p-6 sm:p-7">
             <div>
               <div className="flex flex-col items-center justify-between gap-2 text-center lg:flex-row lg:text-left">
                 <div className="flex items-center justify-center gap-2.5 lg:justify-start">
@@ -486,7 +490,7 @@ export const HomePage: React.FC = () => {
 
       {/* Recent Activity */}
       <StaggerItem>
-        <section className="fl-card p-6 sm:p-7">
+        <section data-tutorial-target="home-stats" className="fl-card p-6 sm:p-7">
           <div className="flex flex-col items-center justify-between gap-2 text-center lg:flex-row lg:text-left">
             <h2 className="fl-type-card">{copy.home.recentActivityTitle}</h2>
             <Link
@@ -550,5 +554,6 @@ export const HomePage: React.FC = () => {
         </section>
       </StaggerItem>
     </StaggerGrid>
+    </>
   );
 };

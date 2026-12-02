@@ -63,11 +63,14 @@ export interface UserProfile {
   createdAtIso: string;
   onboardingCompleted: boolean;
   welcomeGreetingSeen?: boolean;
+  preHomeOnboardingCompleted?: boolean;
+  inHomeTutorialCompleted?: boolean;
   preferences: UserPreferences;
 }
 
 export interface DeviceState {
   deviceId: string;
+  remoteDeviceId?: string;
   deviceName: string;
   firmwareVersion: string;
   connected: boolean;

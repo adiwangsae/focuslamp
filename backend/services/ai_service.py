@@ -108,15 +108,50 @@ async def generate_focusmate_reply(
         ) from exc
     except Exception as exc:
         msg = str(exc)
-        is_rate_limit = "429" in msg or "RESOURCE_EXHAUSTED" in msg
-        logger.warning("Gemini API error: %s", msg)
+        upper = msg.upper()
+        status_code = getattr(exc, "status_code", None) or getattr(exc, "code", None)
+        logger.warning("Gemini API error (status=%s): %s", status_code, msg)
+
+        if status_code in (401, 403) or "401" in msg or "403" in msg or "API_KEY_INVALID" in upper or "PERMISSION_DENIED" in upper:
+            raise AiProviderError(
+                status_code=401,
+                code="AI_AUTH_ERROR",
+                message=(
+                    "Autentikasi layanan AI gagal. Periksa validitas kunci API pada server."
+                    if language == "id"
+                    else "AI service authentication failed. Please check the server API key."
+                ),
+            ) from exc
+
+        if status_code == 404 or "404" in msg or "NOT_FOUND" in upper:
+            raise AiProviderError(
+                status_code=404,
+                code="AI_MODEL_NOT_FOUND",
+                message=(
+                    "Model AI yang dikonfigurasi tidak ditemukan atau tidak tersedia."
+                    if language == "id"
+                    else "The configured AI model was not found or is unavailable."
+                ),
+            ) from exc
+
+        if status_code == 429 or "429" in msg or "RESOURCE_EXHAUSTED" in upper or "QUOTA" in upper:
+            raise AiProviderError(
+                status_code=429,
+                code="AI_RATE_LIMITED",
+                message=(
+                    "Batas permintaan atau kuota AI tercapai. Coba lagi beberapa saat."
+                    if language == "id"
+                    else "AI request rate limit or quota reached. Please try again shortly."
+                ),
+            ) from exc
+
         raise AiProviderError(
-            status_code=429 if is_rate_limit else 503,
-            code="AI_RATE_LIMITED" if is_rate_limit else "AI_UNAVAILABLE",
+            status_code=503,
+            code="AI_UNAVAILABLE",
             message=(
-                "Layanan AI sedang tidak tersedia sementara. Silakan coba lagi."
+                "Layanan AI mengalami gangguan sementara. Silakan coba lagi."
                 if language == "id"
-                else "AI service temporarily unavailable. Please try again."
+                else "AI service is temporarily unavailable. Please try again."
             ),
         ) from exc
 
